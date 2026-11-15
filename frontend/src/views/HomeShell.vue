@@ -35,6 +35,7 @@ onBeforeUnmount(() => window.removeEventListener('popstate', onPopState))
         <a href="/?view=prompts" :aria-current="view === 'prompts' ? 'page' : undefined" @click.prevent="select('prompts')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>提示词
         </a>
+        <a href="/about/">关于</a>
         <button type="button" aria-haspopup="dialog" :aria-expanded="showMcpConnect" @click="showMcpConnect = true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7"/><path d="M14 11a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7"/></svg>MCP 连接
         </button>

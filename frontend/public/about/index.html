@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0d0e0d" />
+    <meta name="description" content="Bubu 是一个 AI 图片与视频创作平台，提供创意画布、图片生成、视频生成和素材管理，帮助创作者整理并实现创意。" />
+    <link rel="canonical" href="https://studio.kaichi.icu/about/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=bubu-2" />
+    <title>关于 Bubu｜AI 图片与视频创作平台</title>
+    <style>
+      :root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #0d0e0d; color: #f3f1e8; }
+      * { box-sizing: border-box; }
+      body { margin: 0; }
+      a { color: inherit; }
+      a:focus-visible { outline: 2px solid #bbff59; outline-offset: 5px; }
+      .wrap { width: min(100% - 64px, 1280px); margin: 0 auto; }
+      .header { min-height: 90px; display: flex; align-items: center; justify-content: space-between; gap: 24px; border-bottom: 1px solid #33352f; }
+      .brand { display: inline-flex; align-items: center; gap: 10px; color: #f5f3e9; font-size: 26px; font-weight: 700; letter-spacing: -.06em; text-decoration: none; }
+      .brand img { flex: none; }
+      .header-nav { display: flex; align-items: center; gap: clamp(22px, 3.5vw, 48px); }
+      .header-nav a { color: #aaa9a0; font-size: 15px; text-decoration: none; }
+      .header-nav a:hover { color: #f5f3e9; }
+      .header-nav [aria-current="page"] { color: #f5f3e9; }
+      .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, .95fr); align-items: center; gap: clamp(42px, 7vw, 110px); padding: clamp(80px, 10vw, 140px) 0; }
+      .eyebrow { margin: 0 0 26px; color: #bbff59; font-size: 12px; font-weight: 700; letter-spacing: .16em; }
+      h1 { max-width: 680px; margin: 0; font-size: clamp(37px, 5.2vw, 68px); font-weight: 650; letter-spacing: -.055em; line-height: 1.18; }
+      .hero-lead { margin: 28px 0 0; color: #f0eee5; font-size: clamp(19px, 2vw, 24px); line-height: 1.5; }
+      .hero-copy { max-width: 510px; margin: 16px 0 0; color: #b4b5aa; font-size: 16px; line-height: 1.9; }
+      .action { display: inline-flex; min-height: 48px; align-items: center; gap: 20px; margin-top: 34px; padding: 0 22px; border-radius: 999px; background: #bbff59; color: #171a11; font-size: 14px; font-weight: 700; text-decoration: none; }
+      .action:hover { background: #ceff86; }
+      .action span { font-size: 19px; line-height: 1; }
+      .canvas-illustration { position: relative; min-height: 380px; overflow: hidden; border: 1px solid #393d34; border-radius: 18px; background-color: #171a16; background-image: radial-gradient(#40483b 1px, transparent 1px); background-size: 22px 22px; }
+      .canvas-illustration::before { position: absolute; top: 48%; right: 15%; left: 15%; height: 1px; background: #67785a; content: ""; }
+      .node { position: absolute; width: 39%; padding: 10px; border: 1px solid #50574a; border-radius: 12px; background: #252a23; box-shadow: 0 16px 35px #0005; }
+      .node-image { top: 14%; left: 11%; transform: rotate(-5deg); }
+      .node-video { right: 10%; bottom: 13%; transform: rotate(5deg); }
+      .node-art { display: grid; height: 130px; place-items: center; overflow: hidden; border-radius: 7px; background: linear-gradient(145deg, #7a9673, #d4d0a7 54%, #68876c); }
+      .node-video .node-art { background: linear-gradient(155deg, #d2c3a1, #a48b79 52%, #4b6559); }
+      .node-art::after { width: 74px; height: 74px; border: 1px solid #eff4d980; border-radius: 50%; box-shadow: 0 0 0 24px #eff4d91a, 0 0 0 48px #eff4d912; content: ""; }
+      .node-label { display: flex; justify-content: space-between; gap: 8px; padding: 12px 4px 3px; color: #f2f1e9; font-size: 12px; }
+      .node-label span:last-child { color: #aab3a2; }
+      .spark { position: absolute; top: 17%; right: 17%; color: #bbff59; font-size: 25px; }
+      .features { padding: 55px 0 110px; border-top: 1px solid #33352f; }
+      .section-label { margin: 0 0 14px; color: #a6ad9c; font-size: 12px; font-weight: 700; letter-spacing: .14em; }
+      h2 { margin: 0; font-size: clamp(27px, 3vw, 38px); letter-spacing: -.04em; }
+      .feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 32px; }
+      .feature { min-height: 205px; padding: 27px; border: 1px solid #33382f; border-radius: 14px; background: #171a16; }
+      .feature-number { color: #bbff59; font-size: 12px; font-weight: 700; }
+      .feature h3 { margin: 28px 0 10px; font-size: 19px; }
+      .feature p { margin: 0; color: #b4b5aa; font-size: 14px; line-height: 1.8; }
+      .footer { display: flex; justify-content: space-between; gap: 20px; padding: 25px 0 32px; border-top: 1px solid #33352f; color: #92968b; font-size: 13px; }
+      .footer a { color: #c6c9bd; text-decoration: none; }
+      .footer a:hover { color: #f5f3e9; }
+      @media (max-width: 800px) {
+        .hero { grid-template-columns: 1fr; gap: 45px; padding: 76px 0; }
+        .canvas-illustration { min-height: 330px; }
+        .features { padding-bottom: 80px; }
+      }
+      @media (max-width: 600px) {
+        .wrap { width: min(100% - 40px, 1280px); }
+        .header { min-height: 75px; }
+        .brand { font-size: 22px; }
+        .brand img { width: 31px; height: 31px; }
+        .header-nav { gap: 18px; }
+        .header-nav a { font-size: 13px; }
+        .hero { padding: 68px 0; }
+        .eyebrow { margin-bottom: 20px; }
+        .hero-copy { font-size: 15px; }
+        .canvas-illustration { min-height: 280px; }
+        .node { width: 42%; }
+        .node-art { height: 95px; }
+        .node-art::after { width: 50px; height: 50px; }
+        .feature-grid { grid-template-columns: 1fr; }
+        .feature { min-height: 0; }
+        .feature h3 { margin-top: 20px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="header wrap">
+      <a class="brand" href="/" aria-label="Bubu 首页"><img src="/favicon.svg?v=bubu-2" alt="" width="36" height="36" /><span>Bubu</span></a>
+      <nav class="header-nav" aria-label="主导航">
+        <a href="/">首页</a>
+        <a href="/?view=prompts">提示词</a>
+        <a href="/about/" aria-current="page">关于</a>
+      </nav>
+    </header>
+
+    <main class="wrap">
+      <section class="hero" aria-labelledby="intro-title">
+        <div>
+          <p class="eyebrow">BUBU · CREATIVE CANVAS</p>
+          <h1 id="intro-title">Bubu<br />AI 图片与视频创作平台</h1>
+          <p class="hero-lead">一个画布，装下你的想法。</p>
+          <p class="hero-copy">从灵感、参考素材到图片和视频，Bubu 帮助你在创意画布中整理思路，让想法一步步变成画面。</p>
+          <a class="action" href="/">进入 Bubu <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="canvas-illustration" aria-hidden="true">
+          <span class="spark">✳</span>
+          <div class="node node-image"><div class="node-art"></div><div class="node-label"><span>图片</span><span>IMAGE</span></div></div>
+          <div class="node node-video"><div class="node-art"></div><div class="node-label"><span>视频</span><span>VIDEO</span></div></div>
+        </div>
+      </section>
+
+      <section class="features" aria-labelledby="features-title">
+        <p class="section-label">CREATE WITH BUBU</p>
+        <h2 id="features-title">让创作过程更清晰</h2>
+        <div class="feature-grid">
+          <article class="feature"><span class="feature-number">01</span><h3>创意画布</h3><p>把想法、提示词和素材放在画布中，按自己的思路组织创作过程。</p></article>
+          <article class="feature"><span class="feature-number">02</span><h3>图片与视频生成</h3><p>结合提示词和参考素材，使用 AI 生成图片与视频，探索不同的创意方向。</p></article>
+          <article class="feature"><span class="feature-number">03</span><h3>素材管理与引用</h3><p>上传和整理创作素材，在生成时引用需要的图片或视频，延续创作思路。</p></article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer wrap"><span>Bubu · AI 图片与视频创作平台</span><a href="/">返回首页</a></footer>
+  </body>
+</html>

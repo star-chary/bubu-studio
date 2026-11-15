@@ -1,0 +1,9 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /api/
+Disallow: /oauth/
+Disallow: /mcp
+Disallow: /*?*canvas=
+Disallow: /*?*temporary=
+
+Sitemap: https://studio.kaichi.icu/sitemap.xml

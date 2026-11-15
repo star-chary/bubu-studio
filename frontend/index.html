@@ -4,11 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#111214" />
+    <meta name="description" content="Bubu 是一个 AI 图片与视频创作平台，提供创意画布、图片生成、视频生成和素材管理，帮助创作者整理并实现创意。" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=bubu-2" />
-    <title>Bubu · 画布</title>
+    <title>Bubu｜AI 图片与视频创作平台</title>
+    <style>
+      #bubu-intro-fallback { box-sizing: border-box; min-height: 100vh; padding: 12vh max(24px, 8vw); background: #0d0e0d; color: #f3f1e8; font-family: system-ui, sans-serif; }
+      #bubu-intro-fallback h1 { max-width: 800px; font-size: clamp(32px, 6vw, 64px); }
+      #bubu-intro-fallback p { max-width: 640px; line-height: 1.8; color: #c5c7bd; }
+      #bubu-intro-fallback a { color: #bbff59; }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <main id="bubu-intro-fallback">
+        <h1>Bubu｜AI 图片与视频创作平台</h1>
+        <p>Bubu 提供创意画布、AI 图片生成、视频生成和素材管理，帮助创作者整理并实现创意。</p>
+        <a href="/about/">了解 Bubu</a>
+      </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
