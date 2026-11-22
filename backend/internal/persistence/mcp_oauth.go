@@ -18,9 +18,10 @@ import (
 type OAuthStore struct{ DB *Store }
 
 type OAuthClient struct {
-	ID           string   `json:"client_id"`
-	Name         string   `json:"client_name"`
-	RedirectURIs []string `json:"redirect_uris"`
+	ID             string   `json:"client_id"`
+	Name           string   `json:"client_name"`
+	RedirectURIs   []string `json:"redirect_uris"`
+	RefreshEnabled bool     `json:"-"`
 }
 
 func (c *OAuthClient) GetID() string     { return c.ID }
@@ -75,14 +76,14 @@ func (s *OAuthStore) RegisterClient(ctx context.Context, c *OAuthClient) error {
 		if count >= 1000 {
 			return ErrBusy
 		}
-		_, err := q.Exec(ctx, `INSERT INTO mcp_oauth_clients(id,name,redirect_uris) VALUES($1,$2,$3)`, c.ID, c.Name, c.RedirectURIs)
+		_, err := q.Exec(ctx, `INSERT INTO mcp_oauth_clients(id,name,redirect_uris,refresh_enabled) VALUES($1,$2,$3,$4)`, c.ID, c.Name, c.RedirectURIs, c.RefreshEnabled)
 		return err
 	})
 }
 
 func (s *OAuthStore) GetByID(ctx context.Context, id string) (oauth2.ClientInfo, error) {
 	c := &OAuthClient{}
-	err := s.queries(ctx).QueryRow(ctx, `SELECT id,name,redirect_uris FROM mcp_oauth_clients WHERE id=$1 AND expires_at>now()`, id).Scan(&c.ID, &c.Name, &c.RedirectURIs)
+	err := s.queries(ctx).QueryRow(ctx, `SELECT id,name,redirect_uris,refresh_enabled FROM mcp_oauth_clients WHERE id=$1 AND expires_at>now()`, id).Scan(&c.ID, &c.Name, &c.RedirectURIs, &c.RefreshEnabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -135,8 +136,10 @@ func (s *OAuthStore) get(ctx context.Context, secret, kind string) (oauth2.Token
 	var raw []byte
 	err := s.queries(ctx).QueryRow(ctx, `SELECT t.metadata FROM mcp_oauth_tokens t
 		JOIN users u ON u.id=t.user_id JOIN mcp_oauth_clients c ON c.id=t.client_id
+		LEFT JOIN mcp_oauth_grants g ON g.id=t.grant_id
 		WHERE t.token_hash=$1 AND t.kind=$2 AND t.revoked_at IS NULL AND t.expires_at>now()
-		AND c.expires_at>now() AND u.status='active'`, identity.TokenHash(secret), kind).Scan(&raw)
+		AND c.expires_at>now() AND u.status='active'
+		AND (t.grant_id IS NULL OR (g.revoked_at IS NULL AND g.expires_at>now()))`, identity.TokenHash(secret), kind).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -161,6 +164,9 @@ func (s *OAuthStore) GetByCode(ctx context.Context, code string) (oauth2.TokenIn
 func (s *OAuthStore) GetByAccess(ctx context.Context, access string) (oauth2.TokenInfo, error) {
 	return s.get(ctx, access, "access")
 }
+
+// Refresh rotation uses RotateRefresh, not the library's generic token flow,
+// so replay detection and grant revocation commit in the same transaction.
 func (s *OAuthStore) GetByRefresh(context.Context, string) (oauth2.TokenInfo, error) { return nil, nil }
 func (s *OAuthStore) RemoveByCode(ctx context.Context, code string) error {
 	_, err := s.queries(ctx).Exec(ctx, `UPDATE mcp_oauth_tokens SET revoked_at=now() WHERE token_hash=$1 AND kind='code' AND revoked_at IS NULL`, identity.TokenHash(code))
@@ -180,10 +186,18 @@ type OAuthConnection struct {
 }
 
 func (s *OAuthStore) Connections(ctx context.Context, userID, scope string) ([]OAuthConnection, error) {
-	rows, err := s.DB.Pool.Query(ctx, `SELECT c.id,c.name,max(t.created_at),max(t.expires_at)
-		FROM mcp_oauth_tokens t JOIN mcp_oauth_clients c ON c.id=t.client_id
-		WHERE t.user_id=$1 AND t.revoked_at IS NULL AND t.expires_at>now() AND c.expires_at>now() AND t.metadata->>'Scope'=$2
-		GROUP BY c.id,c.name ORDER BY max(t.created_at) DESC LIMIT 100`, userID, scope)
+	rows, err := s.DB.Pool.Query(ctx, `WITH valid AS (
+		SELECT t.client_id,t.created_at,t.expires_at FROM mcp_oauth_tokens t
+		LEFT JOIN mcp_oauth_grants g ON g.id=t.grant_id
+		WHERE t.user_id=$1 AND t.revoked_at IS NULL AND t.expires_at>now() AND t.metadata->>'Scope'=$2
+		AND (t.grant_id IS NULL OR (g.revoked_at IS NULL AND g.expires_at>now()))
+		UNION ALL
+		SELECT g.client_id,g.created_at,g.expires_at FROM mcp_oauth_grants g
+		WHERE g.user_id=$1 AND g.scope=$2 AND g.revoked_at IS NULL AND g.expires_at>now()
+	)
+	SELECT c.id,c.name,max(v.created_at),max(v.expires_at) FROM valid v
+	JOIN mcp_oauth_clients c ON c.id=v.client_id AND c.expires_at>now()
+	GROUP BY c.id,c.name ORDER BY max(v.created_at) DESC LIMIT 100`, userID, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -201,6 +215,9 @@ func (s *OAuthStore) Connections(ctx context.Context, userID, scope string) ([]O
 
 func (s *OAuthStore) RevokeClient(ctx context.Context, userID, clientID string) error {
 	return s.Transaction(ctx, "oauth-client:"+userID+":"+clientID, func(ctx context.Context) error {
+		if _, err := s.queries(ctx).Exec(ctx, `UPDATE mcp_oauth_grants SET revoked_at=now() WHERE user_id=$1 AND client_id=$2 AND revoked_at IS NULL`, userID, clientID); err != nil {
+			return err
+		}
 		_, err := s.queries(ctx).Exec(ctx, `UPDATE mcp_oauth_tokens SET revoked_at=now() WHERE user_id=$1 AND client_id=$2 AND revoked_at IS NULL`, userID, clientID)
 		return err
 	})

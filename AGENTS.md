@@ -193,3 +193,17 @@ SQL 和 ORM 代码直接实现。例如开发“用户收藏菜谱”时，重�
 ```
 
 目标不是背代码，而是面对真实产品需求时，能够理解并设计前端、接口、路由、中间件、业务层、缓存、数据库、第三方服务、部署运行如何协作。
+
+## 九、Bubu 界面设计约定
+
+处理 Bubu 的桌面网页或移动网页 UI 设计、组件、视觉样式和交互时，参考苹果 Human Interface Guidelines 中适合网页的视觉和交互设计思路。重点关注颜色搭配、布局和图标的美感与统一，兼顾空间关系、字体排版、动效和操作舒适度；结合产品的实际用途与用户确认的风格设计。
+
+当 `$apple-hig-web-design` 技能可用时使用该技能；未被当前会话发现时，直接查阅与当前任务相关的苹果官方资料并结合网页场景应用。保留现有业务流程和用户明确要求，按任务范围修改。
+
+## 十、Bubu 动效与交互约定
+
+当 Bubu 的网页交互涉及动画设计、实现或优化时，按需求使用 GreenSock 官方 GSAP 技能：基础动画参考 `gsap-core`，Vue 组件集成参考 `gsap-frameworks`，时间线、滚动交互、插件、工具函数及性能优化分别参考 `gsap-timeline`、`gsap-scrolltrigger`、`gsap-plugins`、`gsap-utils` 和 `gsap-performance`。
+
+需要可运行示例时，参考 [GSAP 官方 Vue 和 Nuxt 示例](https://github.com/greensock/gsap-skills/tree/main/examples)。
+
+动画应服务于用户操作，兼顾触屏、性能、减少动态效果的系统偏好和组件卸载时的清理，并保持现有业务流程与用户确认的视觉风格。

@@ -87,11 +87,26 @@ func TestGeneratedImageStillRejectsVideo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.save(context.Background(), bytes.NewReader(video), testScope, Generated, "test-model"); err == nil {
+	if _, err := store.save(context.Background(), bytes.NewReader(video), testScope, Generated, "test-model", Image, false); err == nil {
 		t.Fatal("a generated image must not accept video content")
 	}
 	if objects.puts != 0 {
 		t.Fatal("invalid generated content must not reach object storage")
+	}
+}
+
+func TestSaveNodeUploadChecksActualKindBeforeWriting(t *testing.T) {
+	store, objects := testStore(t)
+	data := samplePNG(t)
+	if _, err := store.SaveNodeUpload(context.Background(), bytes.NewReader(data), testScope, Video); err == nil {
+		t.Fatal("image content must not be saved to a video node")
+	}
+	if objects.puts != 0 {
+		t.Fatal("wrong-kind content must not reach object storage")
+	}
+	asset, err := store.SaveNodeUpload(context.Background(), bytes.NewReader(data), testScope, Image)
+	if err != nil || asset.Kind != Image || !bytes.Equal(objects.data, data) {
+		t.Fatalf("same-kind upload failed: %+v %v", asset, err)
 	}
 }
 func samplePNG(t *testing.T) []byte {

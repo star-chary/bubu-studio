@@ -1,6 +1,7 @@
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useVueFlow, type Node, type XYPosition } from '@vue-flow/core'
 import { getMediaKind, getPreviewSize, previewRetryURL, isApimartNode, type MediaDimensions, type MediaKind, type MediaNodeData } from './media'
+import { previewReplacement } from './replacementMedia'
 import { DEFAULT_IMAGE_MODEL, maxReferenceImages, normalizeImageOptions, type ImageModelId, type ImageOptions } from '../models/imageModels'
 import { copyAsset, getStorageConfig, uploadAsset } from '../api/assets'
 import { auth } from '../auth/session'
@@ -30,6 +31,7 @@ export function useMediaNodes(flowId: string, requestedId: string, temporary: bo
   const canvasId = session.canvasId
   const uploadFiles = new Map<string, File>()
   const uploadRequests = new Map<string, AbortController>()
+  const replacementRequests = new Map<string, AbortController>()
   const copyRequests = new Map<string, AbortController>()
   const copiedNode = shallowRef<CopiedNode | null>(null)
   const uploadQueue: string[] = []
@@ -80,6 +82,8 @@ export function useMediaNodes(flowId: string, requestedId: string, temporary: bo
     }
     data.generation = undefined
     data.previewAttempt = undefined
+    data.replacing = undefined
+    data.replacementUncertain = undefined
     if (!keepReferences) {
       data.referenceIds = []
       data.textReferenceIds = []
@@ -158,6 +162,7 @@ export function useMediaNodes(flowId: string, requestedId: string, temporary: bo
     }
     for (const id of ids) {
       uploadRequests.get(id)?.abort()
+      replacementRequests.get(id)?.abort()
       copyRequests.get(id)?.abort()
       uploadFiles.delete(id)
       queuedUploads.delete(id)
@@ -246,6 +251,8 @@ export function useMediaNodes(flowId: string, requestedId: string, temporary: bo
     for (const sourceId of ids) {
       const source = findNode(sourceId)
       if (!source || sourceId === id || source.data.kind !== 'image') return fail('请选择其他图片节点作为参考')
+      if (source.data.replacementUncertain) return fail('参考图片的替换结果待确认，请刷新画布')
+      if (source.data.replacing) return fail('参考图片正在替换，请等待完成')
       if (source.data.status !== 'ready' || source.data.generation?.status === 'generating') return fail('参考图片正在生成或加载，请等待完成')
       if (source.data.storage?.status === 'saving') return fail('参考图片正在保存，请等待完成后生成')
       if (source.data.storage?.status === 'error') return fail('参考图片保存失败，请先在素材节点重新保存或重新上传')
@@ -322,7 +329,7 @@ export function useMediaNodes(flowId: string, requestedId: string, temporary: bo
 
   function generationInputFor(id: string): TaskInput | null {
     const node = findNode(id)
-    if (!session.ready.value || !session.enabled.value || !node || node.type !== 'media' || node.data.copySourceKey || node.data.origin === 'upload' || node.data.kind === 'audio') return null
+    if (!session.ready.value || !session.enabled.value || !node || node.type !== 'media' || node.data.copySourceKey || node.data.replacing || node.data.origin === 'upload' || node.data.kind === 'audio') return null
     const apimart = node.data.kind === 'video' ? apimartVideoEnabled(node.data.modelSelection) : apimartImageEnabled(node.data.modelSelection)
     if (node.data.modelSelection && !apimart) return null
     const parts = effectivePromptPartsFor(id)
@@ -531,6 +538,74 @@ export function useMediaNodes(flowId: string, requestedId: string, temporary: bo
     } else updateNodeData(id, { generation })
   }
 
+  async function replaceMedia(id: string, file: File) {
+    const node = findNode(id)
+    if (!node || node.type !== 'media' || node.data.origin !== 'upload' || !session.ready.value || auth.status !== 'authenticated') return
+    if (node.data.replacementUncertain) { importNotice.value = '替换结果待确认，请先刷新画布。'; return }
+    if (replacementRequests.has(id) || node.data.replacing || node.data.storage?.status === 'saving' || node.data.copySourceKey || queuedUploads.has(id) || uploadRequests.has(id)) {
+      importNotice.value = '原素材正在保存，请等待完成后再替换。'
+      return
+    }
+    const kind = node.data.kind as MediaKind
+    if (!file.size || getMediaKind(file) !== kind) {
+      importNotice.value = `请选择非空的同类型${kind === 'image' ? '图片' : kind === 'video' ? '视频' : '音频'}文件。`
+      return
+    }
+    const controller = new AbortController()
+    replacementRequests.set(id, controller)
+    updateNodeData(id, { replacing: true })
+    importNotice.value = ''
+    let url: string | undefined
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    let submitted = false
+    try {
+      const config = session.enabled.value ? await getStorageConfig() : undefined
+      if (config && !config.enabled) throw new Error('素材保存服务未启用。')
+      const limit = config && (kind === 'image' ? config.maxImageBytes : kind === 'audio' ? (config.maxAudioBytes ?? 15_000_000) : config.maxVideoBytes)
+      if (limit && file.size > limit) throw new Error(kind === 'image' ? '图片不能超过 20 MiB。' : kind === 'audio' ? '音频不能超过 15 MB。' : '视频不能超过 200 MiB。')
+      const preview = await previewReplacement(file, kind, controller.signal)
+      url = preview.url
+      if (!session.enabled.value) {
+        if (disposed || controller.signal.aborted || !findNode(id)) return
+        const previousURL = urls.get(id)
+        updateNodeData(id, { asset: undefined, url, ...preview.dimensions, name: Array.from(file.name).slice(0, 255).join(''), status: 'ready', storage: undefined, error: undefined, previewAttempt: undefined, replacing: false })
+        uploadFiles.set(id, file)
+        urls.set(id, url)
+        url = undefined
+        if (previousURL) URL.revokeObjectURL(previousURL)
+        return
+      }
+      await session.flush()
+      if (disposed || controller.signal.aborted || !findNode(id)) return
+      submitted = true
+      timeout = setTimeout(() => controller.abort(), 125_000)
+      const asset = await uploadAsset(file, { canvasId: canvasId.value, nodeId: id }, controller.signal)
+      if (disposed || controller.signal.aborted || !findNode(id)) return
+      if (asset.kind !== `${kind}s` || asset.source !== 'uploads') throw new Error('保存服务返回的素材类型不符。')
+      const current = findNode(id)!
+      const previousURL = urls.get(id)
+      updateNodeData(id, { asset, url, ...preview.dimensions, status: 'ready', storage: { status: 'saved' }, error: undefined,
+        previewAttempt: undefined, replacing: false, ...(current.data.origin === 'upload' ? { name: Array.from(file.name).slice(0, 255).join('') } : {}) })
+      uploadFiles.delete(id)
+      urls.set(id, url)
+      url = undefined
+      if (previousURL) URL.revokeObjectURL(previousURL)
+    } catch (error) {
+      if (!disposed && findNode(id)) {
+        const uncertain = submitted && (controller.signal.aborted || (error instanceof Error && [
+          '文件保存中断，仍可本地预览，请重新保存。', '保存服务未返回正确的文件信息。', '保存服务返回的素材类型不符。',
+        ].includes(error.message)))
+        if (uncertain) updateNodeData(id, { replacementUncertain: true })
+        importNotice.value = uncertain ? '替换结果暂时无法确认，请刷新画布核对后再重试。' : error instanceof Error ? error.message : '素材替换失败，请重试。'
+      }
+    } finally {
+      if (timeout) clearTimeout(timeout)
+      if (url) URL.revokeObjectURL(url)
+      if (replacementRequests.get(id) === controller) replacementRequests.delete(id)
+      if (!disposed && findNode(id)) updateNodeData(id, { replacing: false })
+    }
+  }
+
   function saveUploadedNode(id: string) {
     if (findNode(id)?.data.copySourceKey) { void persistCopiedNode(id); return }
     if (disposed || !uploadFiles.has(id) || queuedUploads.has(id) || uploadRequests.has(id)) return
@@ -681,9 +756,11 @@ export function useMediaNodes(flowId: string, requestedId: string, temporary: bo
   onBeforeUnmount(() => {
     disposed = true
     for (const controller of uploadRequests.values()) controller.abort()
+    for (const controller of replacementRequests.values()) controller.abort()
     for (const controller of copyRequests.values()) controller.abort()
     copyRequests.clear()
     uploadRequests.clear()
+    replacementRequests.clear()
     uploadFiles.clear()
     uploadQueue.length = 0
     queuedUploads.clear()
@@ -693,7 +770,7 @@ export function useMediaNodes(flowId: string, requestedId: string, temporary: bo
     urls.clear()
   })
 
-  const hasLocalMedia = () => uploadFiles.size > 0
+  const hasLocalMedia = () => uploadFiles.size > 0 || replacementRequests.size > 0
   const isSubmitting = () => generationRequests.size > 0
-  return { nodes, session, importNotice, copiedNode, copyNode, pasteNode, createEmptyNode, deleteNodes, importFiles, mediaReady, failMedia, retryPreview, updateText, updatePrompt, updateImageModel, updateImageOptions, updateVideoModel, updateVideoMode, updateFirstFrame, updateVideoOptions, updateModelSelection, updateModelParameter, effectivePromptFor, generationInputFor, generateNode, retryVideoStorage, saveUploadedNode, referenceErrorFor, hasLocalMedia, isSubmitting }
+  return { nodes, session, importNotice, copiedNode, copyNode, pasteNode, createEmptyNode, deleteNodes, importFiles, replaceMedia, mediaReady, failMedia, retryPreview, updateText, updatePrompt, updateImageModel, updateImageOptions, updateVideoModel, updateVideoMode, updateFirstFrame, updateVideoOptions, updateModelSelection, updateModelParameter, effectivePromptFor, generationInputFor, generateNode, retryVideoStorage, saveUploadedNode, referenceErrorFor, hasLocalMedia, isSubmitting }
 }

@@ -28,6 +28,65 @@ func callMCPResult[T any](t *testing.T, session *mcp.ClientSession, name string,
 	return output, string(data)
 }
 
+func TestMCPCreateCanvasOwnsNewCanvasAndRetriesSafely(t *testing.T) {
+	f := setupMCP(t)
+	ctx := context.Background()
+	userID := f.user.session.User.ID
+	other := signIn(t, f.h, "other-create-canvas@example.test", "regular password")
+	otherID := identity.ID()
+	if err := f.db.CreateCanvas(ctx, otherID, "其他用户的画布", other.session.User.ID); err != nil {
+		t.Fatal(err)
+	}
+	creditsBefore, err := f.db.Credits(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := f.sdkClient(t, f.token(t))
+	canvasID := identity.ID()
+	created, _ := callMCPResult[createCanvasOutput](t, session, "create_canvas", map[string]any{"canvasId": canvasID, "title": "  星星故事  "})
+	if created.CanvasID != canvasID || created.Title != "星星故事" || created.Version != 0 || created.CanvasURL != f.url+"/?canvas="+canvasID {
+		t.Fatalf("unexpected created canvas: %+v", created)
+	}
+	canvas, _ := callMCPResult[getCanvasOutput](t, session, "get_canvas", map[string]any{"canvasId": canvasID})
+	if canvas.NodeCount != 0 || canvas.Version != 0 || len(canvas.Nodes) != 0 {
+		t.Fatalf("new canvas is not empty: %+v", canvas)
+	}
+	nodeID := identity.ID()
+	node, _ := callMCPResult[createCanvasNodeOutput](t, session, "create_canvas_node", map[string]any{"canvasId": canvasID, "kind": "image", "nodeId": nodeID})
+	retry, _ := callMCPResult[createCanvasOutput](t, session, "create_canvas", map[string]any{"canvasId": canvasID, "title": "不同名称"})
+	if retry.CanvasID != canvasID || retry.Title != "星星故事" || retry.Version != node.Version {
+		t.Fatalf("retry did not return the original canvas: %+v", retry)
+	}
+	canvas, _ = callMCPResult[getCanvasOutput](t, session, "get_canvas", map[string]any{"canvasId": canvasID})
+	if canvas.NodeCount != 1 || canvas.Nodes[0].ID != nodeID {
+		t.Fatalf("retry changed the existing canvas: %+v", canvas)
+	}
+	defaultCanvas, _ := callMCPResult[createCanvasOutput](t, session, "create_canvas", map[string]any{})
+	if !persistence.ValidID(defaultCanvas.CanvasID) || defaultCanvas.CanvasID == canvasID || defaultCanvas.Title != "未命名画布" {
+		t.Fatalf("unexpected default canvas: %+v", defaultCanvas)
+	}
+	for _, args := range []map[string]any{
+		{"canvasId": otherID}, {"canvasId": "invalid"}, {"title": strings.Repeat("画", 81)}, {"userId": other.session.User.ID},
+	} {
+		result, callErr := session.CallTool(ctx, &mcp.CallToolParams{Name: "create_canvas", Arguments: args})
+		if callErr == nil && !result.IsError {
+			t.Fatalf("create_canvas accepted invalid or unauthorized arguments: %v", args)
+		}
+	}
+	otherCanvas, err := f.db.Canvas(ctx, otherID)
+	if err != nil || otherCanvas.Title != "其他用户的画布" || otherCanvas.Version != 0 {
+		t.Fatalf("other user's canvas was modified: %+v %v", otherCanvas, err)
+	}
+	creditsAfter, err := f.db.Credits(ctx, userID)
+	if err != nil || creditsAfter != creditsBefore {
+		t.Fatalf("canvas creation changed credits: before=%+v after=%+v err=%v", creditsBefore, creditsAfter, err)
+	}
+	var tasks, assets int
+	if err := f.db.Pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM generation_tasks), (SELECT count(*) FROM assets)`).Scan(&tasks, &assets); err != nil || tasks != 0 || assets != 0 {
+		t.Fatalf("canvas creation created tasks or assets: tasks=%d assets=%d err=%v", tasks, assets, err)
+	}
+}
+
 func TestMCPCanvasReadToolsAreOwnedPagedAndReadOnly(t *testing.T) {
 	f := setupMCP(t)
 	ctx := context.Background()
@@ -147,7 +206,7 @@ func TestMCPScopeRequiresExplicitReadingConsent(t *testing.T) {
 	v.Set("scope", mcpWriteScope+" "+mcpReadScope+" "+mcpGenerateScope)
 	page := f.request("GET", "/oauth/authorize?"+v.Encode(), nil, f.user, nil)
 	assertStatus(t, page, 200)
-	if !strings.Contains(page.Body.String(), "允许读取") || !strings.Contains(page.Body.String(), "提示词") || !strings.Contains(page.Body.String(), "允许编辑") || !strings.Contains(page.Body.String(), "允许生成") || !strings.Contains(page.Body.String(), "积分") {
+	if !strings.Contains(page.Body.String(), "允许读取") || !strings.Contains(page.Body.String(), "提示词") || !strings.Contains(page.Body.String(), "允许编辑") || !strings.Contains(page.Body.String(), "创建画布") || !strings.Contains(page.Body.String(), "允许生成") || !strings.Contains(page.Body.String(), "积分") {
 		t.Fatal("the consent page does not describe the granted permissions")
 	}
 	v.Set("csrf_token", f.user.session.CSRFToken)

@@ -57,14 +57,24 @@ type Store struct {
 func (s *Store) SaveUpload(ctx context.Context, reader io.Reader, scope Scope) (Asset, error) {
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	return s.save(ctx, reader, scope, Upload, "")
+	return s.save(ctx, reader, scope, Upload, "", "", false)
+}
+
+// SaveNodeUpload rejects a different media kind before writing an object.
+func (s *Store) SaveNodeUpload(ctx context.Context, reader io.Reader, scope Scope, kind Kind) (Asset, error) {
+	if kind != Image && kind != Video && kind != Audio {
+		return Asset{}, &Error{400, "INVALID_ASSET_KIND", "不支持此类素材。"}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
+	defer cancel()
+	return s.save(ctx, reader, scope, Upload, "", kind, false)
 }
 
 // SavePromptImage uses a separate object namespace and accepts images only.
 func (s *Store) SavePromptImage(ctx context.Context, reader io.Reader, promptID, imageID string) (Asset, error) {
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	return s.save(ctx, io.LimitReader(reader, MaxImageBytes+1), Scope{CanvasID: promptID, NodeID: imageID}, Upload, "", Image)
+	return s.save(ctx, io.LimitReader(reader, MaxImageBytes+1), Scope{CanvasID: promptID, NodeID: imageID}, Upload, "", Image, true)
 }
 
 func (s *Store) SaveGenerated(ctx context.Context, sourceURL, model string, scope Scope) (Asset, error) {
@@ -89,10 +99,10 @@ func (s *Store) SaveGenerated(ctx context.Context, sourceURL, model string, scop
 	if response.ContentLength > MaxImageBytes {
 		return Asset{}, &Error{413, "FILE_TOO_LARGE", "生成图片超过 20 MB，无法转存。"}
 	}
-	return s.save(ctx, io.LimitReader(response.Body, MaxImageBytes+1), scope, Generated, model)
+	return s.save(ctx, io.LimitReader(response.Body, MaxImageBytes+1), scope, Generated, model, Image, false)
 }
 
-func (s *Store) save(ctx context.Context, reader io.Reader, scope Scope, source Source, model string, resultKinds ...Kind) (Asset, error) {
+func (s *Store) save(ctx context.Context, reader io.Reader, scope Scope, source Source, model string, expected Kind, promptImage bool) (Asset, error) {
 	if err := ValidateScope(scope); err != nil {
 		return Asset{}, &Error{400, "INVALID_ASSET_SCOPE", err.Error()}
 	}
@@ -126,11 +136,10 @@ func (s *Store) save(ctx context.Context, reader io.Reader, scope Scope, source 
 	if err != nil {
 		return Asset{}, err
 	}
-	expected := Image
-	if len(resultKinds) > 0 {
-		expected = resultKinds[0]
+	if expected != "" && media.kind != expected && source == Upload && !promptImage {
+		return Asset{}, &Error{415, "INVALID_ASSET_KIND", "请选择与节点相同类型的素材。"}
 	}
-	if (source == Generated || len(resultKinds) > 0) && (media.kind != expected || (source == Generated && expected == Video && media.mime != "video/mp4")) {
+	if expected != "" && (media.kind != expected || (source == Generated && expected == Video && media.mime != "video/mp4")) {
 		return Asset{}, &Error{415, "INVALID_RESULT_MEDIA", "模型结果不是支持的图片格式。"}
 	}
 	info, err := inspectMedia(ctx, file, media.kind)
@@ -141,7 +150,7 @@ func (s *Store) save(ctx context.Context, reader io.Reader, scope Scope, source 
 		return Asset{}, &Error{415, "INVALID_RESULT_MEDIA", "模型视频不符合网页 MP4 播放要求。"}
 	}
 	var key string
-	if source == Upload && len(resultKinds) > 0 {
+	if promptImage {
 		key, err = s.keys.NewPromptImageKey(scope.CanvasID, scope.NodeID, media.extension)
 	} else {
 		key, err = s.keys.NewKey(scope, source, media.kind, media.extension)
@@ -150,7 +159,7 @@ func (s *Store) save(ctx context.Context, reader io.Reader, scope Scope, source 
 		return Asset{}, &Error{400, "INVALID_ASSET_SCOPE", err.Error()}
 	}
 	metadata := map[string]string{"canvas-id": scope.CanvasID, "node-id": scope.NodeID, "source": string(source), "asset-file": path.Base(key)}
-	if source == Upload && len(resultKinds) > 0 {
+	if promptImage {
 		metadata = map[string]string{"prompt-id": scope.CanvasID, "image-id": scope.NodeID, "source": "prompt-library"}
 	}
 	if model != "" {

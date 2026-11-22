@@ -5,8 +5,11 @@ import (
 	"errors"
 	"log"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
+	"frame-space/backend/internal/identity"
 	"frame-space/backend/internal/persistence"
 	"frame-space/backend/internal/storage"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -15,6 +18,18 @@ import (
 type canvasPageInput struct {
 	Limit  *int `json:"limit,omitempty"`
 	Offset *int `json:"offset,omitempty"`
+}
+
+type createCanvasInput struct {
+	CanvasID string `json:"canvasId,omitempty"`
+	Title    string `json:"title,omitempty"`
+}
+
+type createCanvasOutput struct {
+	CanvasID  string `json:"canvasId"`
+	Title     string `json:"title"`
+	Version   int64  `json:"version"`
+	CanvasURL string `json:"canvasUrl"`
 }
 
 type mcpCanvasSummary struct {
@@ -94,7 +109,16 @@ type getCanvasOutput struct {
 	NextOffset *int                 `json:"nextOffset,omitempty"`
 }
 
-func registerMCPCanvasReadTools(server *mcp.Server, g *mcpGateway) {
+func registerMCPCanvasTools(server *mcp.Server, g *mcpGateway) {
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "create_canvas", Title: "新建画布",
+		Description: "在当前授权用户账号下创建空画布，返回画布 ID、名称、版本和地址，不调用模型或消耗积分。建议为一次创建预先生成并复用 canvasId；画布仍存在时，同一 ID 重试返回现有画布，不修改名称和内容。省略 ID 时由服务器生成；若结果不明，先查看画布列表再决定是否重试。",
+		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
+			"canvasId": map[string]any{"type": "string", "minLength": 36, "maxLength": 36, "description": "可选的小写 UUID；重试同一次创建时复用。"},
+			"title":    map[string]any{"type": "string", "maxLength": 80, "description": "可选画布名称；去除首尾空白，为空时使用未命名画布。"},
+		}},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, IdempotentHint: false},
+	}, g.createCanvas)
 	pageProperties := map[string]any{
 		"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "description": "每页数量，默认 24，最多 50。"},
 		"offset": map[string]any{"type": "integer", "minimum": 0, "maximum": 100000, "description": "从 0 开始的分页位置。"},
@@ -115,6 +139,36 @@ func registerMCPCanvasReadTools(server *mcp.Server, g *mcpGateway) {
 		}},
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, g.getCanvas)
+}
+
+func (g *mcpGateway) createCanvas(ctx context.Context, request *mcp.CallToolRequest, input createCanvasInput) (*mcp.CallToolResult, createCanvasOutput, error) {
+	var output createCanvasOutput
+	userID, err := mcpActor(request, mcpWriteScope)
+	if err != nil {
+		return nil, output, err
+	}
+	if input.CanvasID == "" {
+		input.CanvasID = identity.ID()
+	}
+	input.Title = strings.TrimSpace(input.Title)
+	if input.Title == "" {
+		input.Title = "未命名画布"
+	}
+	if !persistence.ValidID(input.CanvasID) || utf8.RuneCountInString(input.Title) > 80 {
+		return nil, output, errors.New("画布 ID 或名称无效")
+	}
+	if err = g.db.CreateCanvas(ctx, input.CanvasID, input.Title, userID); err == nil {
+		var canvas persistence.CanvasInfo
+		canvas, err = g.db.OwnedCanvasInfo(ctx, input.CanvasID, userID)
+		if err == nil {
+			return nil, createCanvasOutput{CanvasID: canvas.ID, Title: canvas.Title, Version: canvas.Version, CanvasURL: g.config.Origin + "/?canvas=" + canvas.ID}, nil
+		}
+	}
+	if errors.Is(err, persistence.ErrNotFound) {
+		return nil, output, errors.New("画布 ID 不可使用，请选择新的 ID")
+	}
+	log.Printf("MCP create_canvas failed actor=%s", userID)
+	return nil, output, errors.New("画布创建暂时不可用，请先查看画布列表后再重试")
 }
 
 func canvasPage(limit, offset *int, maxOffset int) (int, int, error) {

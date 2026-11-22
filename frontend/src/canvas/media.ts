@@ -16,6 +16,10 @@ export interface MediaNodeData {
   url?: string
   // 仅用于当前页面重新挂载预览，不写入画布快照或生成任务。
   previewAttempt?: number
+  // 页面内的临时状态；替换成功前继续显示原素材，不写入画布快照。
+  replacing?: boolean
+  // 上传响应丢失时，刷新前不能确定服务端保留的是哪个素材。
+  replacementUncertain?: boolean
   width?: number
   height?: number
   durationSeconds?: number

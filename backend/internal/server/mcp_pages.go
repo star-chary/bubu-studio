@@ -42,9 +42,9 @@ var mcpPageTemplate = template.Must(template.New("oauth").Parse(`<!doctype html>
 <p class="muted">当前账号：{{.Email}}</p>
 {{if .Client}}
 <p><strong>{{.Client.Name}}</strong> 请求访问你的画布。</p>
-<div class="scope"><strong>允许读取</strong><br>查看你拥有的画布列表，以及节点名称、提示词、模型参数、引用关系和素材与任务摘要。<br><br><strong>允许编辑</strong><br>在你拥有的画布中创建图片或视频节点并设置参数。<br><br><strong>允许生成</strong><br>应用可以提交图片或视频生成任务，并使用你的积分。每次任务按当前报价冻结并结算积分。</div>
+<div class="scope"><strong>允许读取</strong><br>查看你拥有的画布列表，以及节点名称、提示词、模型参数、引用关系和素材与任务摘要。<br><br><strong>允许编辑</strong><br>创建画布，在你拥有的画布中创建图片或视频节点并设置参数。<br><br><strong>允许生成</strong><br>应用可以提交图片或视频生成任务，并使用你的积分。每次任务按当前报价冻结并结算积分。</div>
 <p class="muted">应用名称由接入方提供。请核对回调地址：<br><strong>{{.Values.Get "redirect_uri"}}</strong></p>
-<p class="muted">访问授权有效期为 1 小时。你可以在“已授权的 AI 应用”中随时撤销。</p>
+{{if .Client.RefreshEnabled}}<p class="muted">授权有效期为 3 个月，访问令牌有效 1 小时，应用支持时可自动续期。你可以在“已授权的 AI 应用”中随时撤销。</p>{{else}}<p class="muted">此应用的访问授权有效期为 1 小时。你可以在“已授权的 AI 应用”中随时撤销。</p>{{end}}
 <form method="post" action="/oauth/authorize">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}">
 <input type="hidden" name="client_id" value="{{.Values.Get "client_id"}}">
@@ -58,7 +58,7 @@ var mcpPageTemplate = template.Must(template.New("oauth").Parse(`<!doctype html>
 <div class="actions"><button name="decision" value="deny">取消</button><button class="primary" name="decision" value="allow">授权访问画布</button></div>
 </form>
 {{else}}
-<p>这里显示当前仍有效的画布读取、节点编辑和生成授权。撤销后，该应用需要重新获得你的授权才能访问画布。</p>
+<p>这里显示当前仍有效的画布读取、创建和编辑及生成授权。撤销后，该应用需要重新获得你的授权才能访问画布。</p>
 {{range .Connections}}<section class="connection"><strong>{{.Name}}</strong><p class="muted">有效期至 {{.ExpiresAt.UTC.Format "2006-01-02 15:04:05"}} UTC</p><form method="post" action="/oauth/connections"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="client_id" value="{{.ClientID}}"><button type="submit">撤销授权</button></form></section>{{else}}<div class="scope">目前没有有效的应用授权。</div>{{end}}
 {{end}}
 <p class="muted footer"><a href="/oauth/connections">已授权的 AI 应用</a> · <a href="/">返回首页</a></p>

@@ -148,7 +148,7 @@ func (f *mcpHarness) sdkClient(t *testing.T, token string) *mcp.ClientSession {
 	return session
 }
 
-func TestMCPRegistrationAcceptsOptionalRefreshRequestWithoutIssuingRefreshTokens(t *testing.T) {
+func TestMCPRegistrationAdvertisesRequestedRefreshSupport(t *testing.T) {
 	f := setupMCP(t)
 	metadata := map[string]any{
 		"client_name": "Codex", "redirect_uris": []string{"http://127.0.0.1:12345/callback"},
@@ -160,8 +160,8 @@ func TestMCPRegistrationAcceptsOptionalRefreshRequestWithoutIssuingRefreshTokens
 	var registered struct {
 		Grants []string `json:"grant_types"`
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &registered); err != nil || len(registered.Grants) != 1 || registered.Grants[0] != "authorization_code" {
-		t.Fatal("registration must report only the supported authorization code grant")
+	if err := json.Unmarshal(w.Body.Bytes(), &registered); err != nil || len(registered.Grants) != 2 || registered.Grants[0] != "authorization_code" || registered.Grants[1] != "refresh_token" {
+		t.Fatal("registration must report both requested grants")
 	}
 	metadata["grant_types"] = []string{"refresh_token"}
 	assertStatus(t, f.json("/oauth/register", metadata), 400)
@@ -191,7 +191,7 @@ func TestMCPRemoteDiscoveryAuthorizationAndCanvasNodes(t *testing.T) {
 	token := f.token(t)
 	session := f.sdkClient(t, token)
 	list, err := session.ListTools(context.Background(), nil)
-	if err != nil || len(list.Tools) != 8 {
+	if err != nil || len(list.Tools) != 9 {
 		t.Fatalf("tool discovery: %v", err)
 	}
 	names := map[string]bool{}
@@ -201,7 +201,7 @@ func TestMCPRemoteDiscoveryAuthorizationAndCanvasNodes(t *testing.T) {
 		}
 		names[tool.Name] = true
 	}
-	if !names["create_canvas_node"] || !names["list_canvases"] || !names["get_canvas"] || !names["list_generation_models"] || !names["configure_canvas_node"] || !names["quote_generation"] || !names["start_generation"] || !names["get_generation_task"] {
+	if !names["create_canvas"] || !names["create_canvas_node"] || !names["list_canvases"] || !names["get_canvas"] || !names["list_generation_models"] || !names["configure_canvas_node"] || !names["quote_generation"] || !names["start_generation"] || !names["get_generation_task"] {
 		t.Fatalf("unexpected tools: %v", names)
 	}
 	nodeID := identity.ID()
@@ -389,6 +389,7 @@ func TestMCPCanvasFailureDoesNotExposeDatabaseDetails(t *testing.T) {
 		name, message string
 		args          map[string]any
 	}{
+		{"create_canvas", "画布创建暂时不可用", map[string]any{"title": "test"}},
 		{"create_canvas_node", "节点创建暂时不可用", map[string]any{"canvasId": canvasID, "kind": "image"}},
 		{"list_canvases", "画布列表暂时不可用", map[string]any{}},
 		{"get_canvas", "画布暂时不可用", map[string]any{"canvasId": canvasID}},

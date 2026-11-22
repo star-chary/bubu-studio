@@ -122,6 +122,20 @@ func (s *Store) Canvases(ctx context.Context, userID string, limit, offset int) 
 	}
 	return items, rows.Err()
 }
+
+type CanvasInfo struct {
+	ID      string
+	Title   string
+	Version int64
+}
+
+// OwnedCanvasInfo returns only the canvas metadata belonging to this user.
+func (s *Store) OwnedCanvasInfo(ctx context.Context, id, userID string) (CanvasInfo, error) {
+	var canvas CanvasInfo
+	err := s.Pool.QueryRow(ctx, `SELECT id::text,title,version FROM canvases WHERE id=$1 AND owner_user_id=$2`, id, userID).Scan(&canvas.ID, &canvas.Title, &canvas.Version)
+	return canvas, mapError(err)
+}
+
 func (s *Store) Canvas(ctx context.Context, id string) (Canvas, error) {
 	c := Canvas{Assets: []storage.Asset{}, Tasks: []Task{}, Results: []Task{}}
 	err := s.Pool.QueryRow(ctx, `SELECT id::text,title,version,snapshot,updated_at FROM canvases WHERE id=$1`, id).Scan(&c.ID, &c.Title, &c.Version, &c.Snapshot, &c.UpdatedAt)

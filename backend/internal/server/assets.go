@@ -20,6 +20,10 @@ type AssetStore interface {
 	Read(context.Context, string, string) (*storage.Content, error)
 }
 
+type nodeUploadStore interface {
+	SaveNodeUpload(context.Context, io.Reader, storage.Scope, storage.Kind) (storage.Asset, error)
+}
+
 func storageFailure(c *gin.Context, err error) {
 	var failure *storage.Error
 	if !errors.As(err, &failure) {
@@ -55,6 +59,7 @@ func registerAssets(router *gin.Engine, store AssetStore, db *persistence.Store)
 			storageFailure(c, &storage.Error{Status: 413, Code: "FILE_TOO_LARGE", Message: "视频不能超过 200 MB。"})
 			return
 		}
+		var expected storage.Kind
 		if db != nil {
 			if !authorizeCanvas(c, db, scope.CanvasID) {
 				return
@@ -68,11 +73,26 @@ func registerAssets(router *gin.Engine, store AssetStore, db *persistence.Store)
 				persistenceFailure(c, persistence.ErrInvalid)
 				return
 			}
+			expected = map[string]storage.Kind{"image": storage.Image, "video": storage.Video, "audio": storage.Audio}[node.Data.Kind]
+			if expected == "" {
+				persistenceFailure(c, persistence.ErrInvalid)
+				return
+			}
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, storage.MaxVideoBytes)
-		asset, err := store.SaveUpload(c.Request.Context(), c.Request.Body, scope)
+		var asset storage.Asset
+		var err error
+		if typed, ok := store.(nodeUploadStore); ok && db != nil {
+			asset, err = typed.SaveNodeUpload(c.Request.Context(), c.Request.Body, scope, expected)
+		} else {
+			asset, err = store.SaveUpload(c.Request.Context(), c.Request.Body, scope)
+		}
 		if err != nil {
 			storageFailure(c, err)
+			return
+		}
+		if db != nil && asset.Kind != expected {
+			storageFailure(c, &storage.Error{Status: 415, Code: "INVALID_ASSET_KIND", Message: "请选择与节点相同类型的素材。"})
 			return
 		}
 		if db != nil {

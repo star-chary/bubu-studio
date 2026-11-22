@@ -132,7 +132,7 @@ func registerMCP(router *gin.Engine, db *persistence.Store, assetStore AssetStor
 	group.POST("/oauth/connections", g.connections)
 
 	sdkServer := mcp.NewServer(&mcp.Implementation{Name: "frame-space-canvas", Version: "1.0.0"}, nil)
-	registerMCPCanvasReadTools(sdkServer, g)
+	registerMCPCanvasTools(sdkServer, g)
 	registerMCPGenerationTools(sdkServer, g)
 	inputSchema := map[string]any{
 		"type": "object", "additionalProperties": false,
@@ -210,7 +210,7 @@ func (g *mcpGateway) authorizationMetadata(c *gin.Context) {
 	c.JSON(200, gin.H{
 		"issuer": g.config.Origin, "authorization_endpoint": g.config.Origin + "/oauth/authorize", "token_endpoint": g.config.Origin + "/oauth/token",
 		"registration_endpoint": g.config.Origin + "/oauth/register", "revocation_endpoint": g.config.Origin + "/oauth/revoke",
-		"response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code"},
+		"response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"},
 		"token_endpoint_auth_methods_supported": []string{"none"}, "revocation_endpoint_auth_methods_supported": []string{"none"},
 		"code_challenge_methods_supported": []string{"S256"}, "scopes_supported": []string{mcpReadScope, mcpWriteScope, mcpGenerateScope},
 		"authorization_response_iss_parameter_supported": true,

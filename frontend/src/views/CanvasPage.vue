@@ -30,7 +30,7 @@ import { credits, quoteGeneration, refreshCredits, type CreditQuote } from '../a
 const props = defineProps<{ canvasId: string; temporary: boolean }>()
 const flowId = `canvas-${props.canvasId}`
 const { viewport, zoomIn, zoomOut, setViewport, setCenter, screenToFlowCoordinate, flowToScreenCoordinate, getSelectedNodes, addSelectedNodes, removeSelectedNodes } = useVueFlow(flowId)
-const { nodes, session, importNotice, copiedNode, copyNode, pasteNode, createEmptyNode, deleteNodes, importFiles, mediaReady, failMedia, retryPreview, updateText, updatePrompt, updateImageModel, updateImageOptions, updateVideoModel, updateVideoMode, updateFirstFrame, updateVideoOptions, updateModelSelection, updateModelParameter, effectivePromptFor, generationInputFor, generateNode, retryVideoStorage, saveUploadedNode, referenceErrorFor, hasLocalMedia, isSubmitting } = useMediaNodes(flowId, props.canvasId, props.temporary)
+const { nodes, session, importNotice, copiedNode, copyNode, pasteNode, createEmptyNode, deleteNodes, importFiles, replaceMedia, mediaReady, failMedia, retryPreview, updateText, updatePrompt, updateImageModel, updateImageOptions, updateVideoModel, updateVideoMode, updateFirstFrame, updateVideoOptions, updateModelSelection, updateModelParameter, effectivePromptFor, generationInputFor, generateNode, retryVideoStorage, saveUploadedNode, referenceErrorFor, hasLocalMedia, isSubmitting } = useMediaNodes(flowId, props.canvasId, props.temporary)
 const { title, ready, enabled: persistenceEnabled, loadError, saveError, trackingError, saveLabel, saving, conflict, historyOpen, history, hasMore, historyLoading } = session
 const { targetNode: referenceTarget, isSelecting, selectionKind, feedback, referenceEdges, referencesFor, textReferencesFor, beginSelection, finishSelection, selectReference, removeReference, removeTextReference, candidateState, mentionCandidatesFor, addMentionReference } = useNodeReferences(flowId, session.canvasId)
 const { guides: alignmentGuides, start: startAlignment, drag: alignNode, stop: stopAlignment } = useNodeAlignment(flowId,
@@ -181,7 +181,9 @@ const mediaAnchor = computed(() => nodeAnchor(activeMediaNode.value))
 const canvasElement = ref<HTMLElement | null>(null)
 const contextMenu = ref<{ position: XYPosition; nodeId?: string } | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
+const replacementInput = ref<HTMLInputElement | null>(null)
 let pendingUploadPosition: XYPosition | null = null
+let pendingReplacementId: string | null = null
 
 function openPrompt({ event, node }: NodeMouseEvent) {
   // 播放和进度控件有自己的操作，不把这些点击当成编辑节点。
@@ -308,6 +310,25 @@ function filesSelected(event: Event) {
   input.value = ''
 }
 
+function chooseReplacement(id: string) {
+  const node = nodes.value.find((item) => item.id === id)
+  const input = replacementInput.value
+  if (!node || node.type !== 'media' || node.data.origin !== 'upload' || !input) return
+  pendingReplacementId = id
+  input.accept = node.data.kind === 'image' ? 'image/*' : node.data.kind === 'video' ? 'video/*' : 'audio/mpeg,audio/wav,.mp3,.wav'
+  input.value = ''
+  input.click()
+}
+
+function replacementSelected(event: Event) {
+  const input = event.currentTarget as HTMLInputElement
+  const id = pendingReplacementId
+  const file = input.files?.[0]
+  pendingReplacementId = null
+  input.value = ''
+  if (id && file) void replaceMedia(id, file)
+}
+
 function showCanvasMenu(position: XYPosition) {
   if (isSelecting.value || !ready.value) return
   activePromptId.value = null
@@ -380,7 +401,7 @@ function resetViewport() {
 </script>
 
 <template>
-  <main ref="canvasElement" class="canvas-page" tabindex="-1" aria-label="Bubu 画布" aria-describedby="canvas-instructions" @pointerdown.capture="startCanvasLongPress" @pointermove.capture="moveCanvasLongPress" @pointerup.capture="endCanvasLongPress" @pointercancel.capture="endCanvasLongPress">
+  <main ref="canvasElement" class="canvas-page" :style="{ '--canvas-inverse-zoom': 1 / viewport.zoom }" tabindex="-1" aria-label="Bubu 画布" aria-describedby="canvas-instructions" @pointerdown.capture="startCanvasLongPress" @pointermove.capture="moveCanvasLongPress" @pointerup.capture="endCanvasLongPress" @pointercancel.capture="endCanvasLongPress">
     <!-- 布尔值允许触摸手势；按键数组会过滤没有鼠标按键编号的触摸事件。 -->
     <VueFlow
       :id="flowId"
@@ -411,7 +432,7 @@ function resetViewport() {
     >
       <Background :gap="24" :size="1" pattern-color="#393c43" />
       <template #node-media="{ id, data, selected }">
-        <MediaNode :key="`${data.url ?? ''}:${data.previewAttempt ?? 0}`" :data="data" :selected="activePromptId ? activePromptId === id : selected" :previewing="previewNodeId === id" :reference-state="candidateState(id)" :has-references="!!data.referenceIds?.length || !!data.textReferenceIds?.length" :is-reference-source="referenceSources.has(id)" @loaded="mediaReady(id, $event)" @failed="failMedia(id)" @retry-save="saveUploadedNode(id)" @retry-preview="retryPreview(id)" />
+        <MediaNode :key="`${data.url ?? ''}:${data.previewAttempt ?? 0}`" :data="data" :selected="activePromptId ? activePromptId === id : selected" :previewing="previewNodeId === id" :reference-state="candidateState(id)" :has-references="!!data.referenceIds?.length || !!data.textReferenceIds?.length" :is-reference-source="referenceSources.has(id)" :can-replace="auth.status === 'authenticated' && !isSelecting && data.origin === 'upload' && !!(data.url || data.asset)" :replace-disabled="!!data.replacing || !!data.replacementUncertain || data.storage?.status === 'saving' || !!data.copySourceKey" @loaded="mediaReady(id, $event)" @failed="failMedia(id)" @retry-save="saveUploadedNode(id)" @retry-preview="retryPreview(id)" @replace="chooseReplacement(id)" />
       </template>
       <template #node-text="{ id, data, selected }">
         <TextNode :data="data" :selected="selected" :disabled="auth.status !== 'authenticated'" :reference-state="candidateState(id)" :is-reference-source="referenceSources.has(id)" @activate="closeNodeTools" @update:text="updateText(id, $event)" />
@@ -422,20 +443,19 @@ function resetViewport() {
     <!-- 固定界面与可变换画布分层，工具栏不会跟随视口缩放或触发拖动。 -->
     <header class="canvas-header">
       <button class="home-button" type="button" aria-label="返回首页" :disabled="leaving" @click="returnHome()">
-        <span aria-hidden="true">‹</span>
         <img class="brand-mark" src="/favicon.svg?v=bubu-2" alt="" width="38" height="38" />
-        <span>首页</span>
+        <span class="canvas-brand-name">Bubu</span>
+        <span class="canvas-home-label"><span aria-hidden="true">‹</span> 首页</span>
       </button>
       <span class="header-divider" aria-hidden="true"></span>
       <h1 :title="title">{{ title }}</h1>
+      <div class="save-controls" @pointerdown.stop>
+        <span class="save-status" :class="{ 'is-saved': saveLabel === '画布已保存' }" role="status" aria-label="画布保存状态">{{ saveLabel }}</span>
+        <button v-if="persistenceEnabled" type="button" :disabled="!ready || saving || conflict" @click="session.flush().catch(() => {})">保存</button>
+        <button v-if="persistenceEnabled" type="button" :aria-expanded="historyOpen" @click="historyOpen = !historyOpen">任务记录</button>
+      </div>
       <AccountControl :before-logout="prepareLogout" />
     </header>
-
-    <div class="save-controls" @pointerdown.stop>
-      <span role="status" aria-label="画布保存状态">{{ saveLabel }}</span>
-      <button v-if="persistenceEnabled" type="button" :disabled="!ready || saving || conflict" @click="session.flush().catch(() => {})">保存</button>
-      <button v-if="persistenceEnabled" type="button" :aria-expanded="historyOpen" @click="historyOpen = !historyOpen">任务记录</button>
-    </div>
     <div v-if="!ready" class="restore-overlay" role="status">
       <p>{{ loadError || '正在恢复画布…' }}</p>
       <button v-if="loadError" type="button" @click="session.initialize()">重新连接</button>
@@ -564,6 +584,7 @@ function resetViewport() {
       @delete-node="contextMenu?.nodeId && deleteCanvasNodes([contextMenu.nodeId])"
     />
     <input ref="fileInput" class="local-file-input" type="file" accept="image/*,video/*,audio/mpeg,audio/wav,.mp3,.wav" multiple aria-label="选择本地图片、视频或音频" @change="filesSelected" @cancel="pendingUploadPosition = null" />
+    <input ref="replacementInput" class="local-file-input" type="file" aria-label="选择替换素材" @change="replacementSelected" @cancel="pendingReplacementId = null" />
     <div v-if="importNotice" class="import-notice" role="alert">
       <span>{{ importNotice }}</span>
       <button type="button" aria-label="关闭提示" @click="importNotice = ''">×</button>

@@ -30,6 +30,19 @@ async function swipePageToEdge(page: Page, selector: string, edge: 'top' | 'bott
   throw new Error(`未能通过触摸滑动到达页面${edge === 'top' ? '顶部' : '底部'}`)
 }
 
+async function swipeListToEdge(page: Page, edge: 'top' | 'bottom') {
+  const scroller = page.locator('.library-scroll')
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const reached = await scroller.evaluate((element, target) => target === 'top'
+      ? element.scrollTop <= 1
+      : element.scrollTop + element.clientHeight >= element.scrollHeight - 1, edge)
+    if (reached) return
+    const box = (await scroller.boundingBox())!
+    await swipe(page, box.x + box.width / 2, box.y + box.height * (edge === 'top' ? 0.25 : 0.75), 0, box.height * (edge === 'top' ? 0.5 : -0.5))
+  }
+  throw new Error(`未能通过触摸滑动到达画布列表${edge === 'top' ? '顶部' : '底部'}`)
+}
+
 for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
   test.describe(`移动端 ${viewport.width}×${viewport.height}`, () => {
     test.use({ viewport, isMobile: true, hasTouch: true })
@@ -43,13 +56,16 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
       await page.goto('/')
       await expect(page.getByText('测试画布 5')).toBeAttached()
 
-      const scroller = page.locator('.home-page')
-      await swipe(page, viewport.width / 2, viewport.height * 0.8, 0, -viewport.height * 0.55)
+      const scroller = page.locator('.library-scroll')
+      const box = (await scroller.boundingBox())!
+      await swipe(page, box.x + box.width / 2, box.y + box.height * 0.75, 0, -box.height * 0.5)
       await expect.poll(() => scroller.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
-      await swipePageToEdge(page, '.home-page', 'bottom')
+      await swipeListToEdge(page, 'bottom')
       await expect(page.getByText('测试画布 5')).toBeInViewport()
-      await swipePageToEdge(page, '.home-page', 'top')
       await expect(page.getByRole('heading', { name: '我的画布' })).toBeInViewport()
+      await swipeListToEdge(page, 'top')
+      await expect(page.getByRole('heading', { name: '我的画布' })).toBeInViewport()
+      expect(await page.locator('.home-page').evaluate(element => element.scrollTop)).toBe(0)
       expect(await page.locator('.public-shell').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
     })
 

@@ -7,6 +7,8 @@ export const videoReferenceLimits: Record<MediaKind, number> = videoModelDefinit
 
 // referenceReadinessError 是素材就绪性检查（已保存、归属正确、可预览），与供应商无关。
 export function referenceReadinessError(data: MediaNodeData, canvasId: string, nodeId: string): string {
+  if (data.replacementUncertain) return '素材替换结果待确认，请刷新画布'
+  if (data.replacing) return '素材正在替换，请等待完成'
   if (data.status !== 'ready' || data.generation?.status === 'generating') return '素材正在加载、生成或无法预览'
   if (data.storage?.status === 'saving') return '素材正在保存，请等待完成'
   if (data.storage?.status === 'error') return '素材保存失败，请重新保存或上传'

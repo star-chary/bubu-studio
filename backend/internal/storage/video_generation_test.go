@@ -196,7 +196,7 @@ func TestGeneratedVideoAcceptsMP4AndRejectsOtherMedia(t *testing.T) {
 			t.Fatal(err)
 		}
 		store, _ := testStore(t)
-		asset, err := store.save(context.Background(), bytes.NewReader(data), testScope, Generated, "test", Video)
+		asset, err := store.save(context.Background(), bytes.NewReader(data), testScope, Generated, "test", Video, false)
 		if strings.HasSuffix(name, ".mp4") {
 			if err != nil || asset.Kind != Video || asset.Media == nil || !strings.Contains(asset.Key, "/generated/videos/") {
 				t.Fatal(asset, err)

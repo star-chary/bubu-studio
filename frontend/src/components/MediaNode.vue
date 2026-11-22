@@ -5,8 +5,8 @@ import { getPreviewSize, MEDIA_NODE_HEADER_HEIGHT, previewRetryURL, type MediaDi
 import type { ReferenceCandidateState } from '../canvas/useNodeReferences'
 import { generationStatusLabel } from '../canvas/generationStatus'
 
-const props = defineProps<{ data: MediaNodeData; selected: boolean; previewing?: boolean; referenceState?: ReferenceCandidateState; hasReferences: boolean; isReferenceSource: boolean }>()
-const emit = defineEmits<{ loaded: [dimensions: MediaDimensions]; failed: []; retrySave: []; retryPreview: [] }>()
+const props = defineProps<{ data: MediaNodeData; selected: boolean; previewing?: boolean; referenceState?: ReferenceCandidateState; hasReferences: boolean; isReferenceSource: boolean; canReplace?: boolean; replaceDisabled?: boolean }>()
+const emit = defineEmits<{ loaded: [dimensions: MediaDimensions]; failed: []; retrySave: []; retryPreview: []; replace: [] }>()
 const size = computed(() => getPreviewSize(props.data))
 const videoElement = ref<HTMLMediaElement | null>(null)
 const mediaLabel = computed(() => props.data.kind === 'audio' ? '音频' : '视频')
@@ -202,11 +202,16 @@ function audioLoaded() {
         <button v-if="canRetryPreview" type="button" class="preview-retry nodrag nopan" @click.stop="emit('retryPreview')" @pointerdown.stop @keydown.stop>重新加载预览</button>
       </div>
       <div v-if="data.generation?.status === 'generating'" class="media-generating" role="status">{{ generationStatusLabel(data.generation, data.kind === 'video' ? '视频' : '图片') }}</div>
-      <span v-if="data.storage?.status === 'saving'" class="asset-status" role="status">保存中…</span>
+      <span v-if="data.replacementUncertain" class="asset-status" :class="{ 'has-replace': selected && canReplace }" role="alert">结果待确认，请刷新画布</span>
+      <span v-else-if="data.replacing" class="asset-status has-replace" role="status">替换中…</span>
+      <span v-else-if="data.storage?.status === 'saving'" class="asset-status" :class="{ 'has-replace': selected && canReplace }" role="status">保存中…</span>
       <div v-else-if="data.storage?.status === 'error'" class="asset-save-error nodrag nopan" @click.stop @pointerdown.stop @keydown.stop>
         <p role="alert">{{ data.storage.error }}</p>
         <button v-if="data.origin === 'upload' || data.copySourceKey" type="button" @click.stop="emit('retrySave')">重新保存</button>
       </div>
+      <button v-if="selected && canReplace" type="button" class="media-replace nodrag nopan" aria-label="替换素材" :disabled="replaceDisabled" :title="data.replacementUncertain ? '请刷新画布确认替换结果' : data.replacing ? '正在替换素材' : replaceDisabled ? '素材暂时无法替换' : '替换素材'" @pointerdown.stop @mousedown.stop @click.stop="emit('replace')" @keydown.stop>
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6h12m-3-3 3 3-3 3M17 14H5m3-3-3 3 3 3" /></svg>
+      </button>
       <span v-if="referenceState" class="reference-state-label" aria-hidden="true">{{ referenceState === 'target' ? '正在为此节点选择参考' : referenceState === 'chosen' ? '✓ 已参考' : referenceState === 'available' ? '点击添加参考' : '不可作为参考' }}</span>
     </div>
   </article>
@@ -214,6 +219,17 @@ function audioLoaded() {
 
 <style scoped>
 .asset-status { position: absolute; top: 8px; right: 8px; padding: 4px 7px; border-radius: 6px; background: #191919c9; color: #c8d6c7; font-size: 11px; pointer-events: none; }
+.asset-status.has-replace { right: calc(48px * var(--canvas-inverse-zoom, 1)); }
+.media-replace { position: absolute; z-index: 2; top: calc(8px * var(--canvas-inverse-zoom, 1)); right: calc(8px * var(--canvas-inverse-zoom, 1)); display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid #ffffff33; border-radius: 8px; background: #1a1a1adc; color: #f2f2f2; cursor: pointer; transform: scale(var(--canvas-inverse-zoom, 1)); transform-origin: top right; }
+.media-replace:hover:not(:disabled) { background: #404040ee; }
+.media-replace:active:not(:disabled) { background: #555; }
+.media-replace:focus-visible { outline: 2px solid #a6c8ff; outline-offset: 2px; }
+.media-replace:disabled { opacity: .5; cursor: default; }
+.media-replace svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+@media (pointer: coarse) {
+  .media-replace { width: 44px; height: 44px; }
+  .asset-status.has-replace { right: calc(60px * var(--canvas-inverse-zoom, 1)); }
+}
 .asset-save-error { position: absolute; left: 10px; right: 10px; bottom: 40px; padding: 8px 10px; border: 1px solid #775d47; border-radius: 8px; background: #28211bef; color: #ecd4b6; font-size: 12px; line-height: 1.6; }
 .asset-save-error p { margin: 0; }
 .asset-save-error button { margin-top: 5px; padding: 3px 8px; border: 1px solid #91775c; border-radius: 5px; background: #514032; color: #ffe7c7; cursor: pointer; }

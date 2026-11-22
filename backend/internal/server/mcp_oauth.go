@@ -42,9 +42,6 @@ func (g *mcpGateway) registerClient(c *gin.Context) {
 		oauthError(c, 400, "invalid_client_metadata", "注册参数无效")
 		return
 	}
-	// Some public clients ask for refresh_token at registration even when the
-	// server does not advertise or issue one. Accept that optional request but
-	// return only the authorization_code grant that this server supports.
 	validGrants := len(body.Grants) == 0 || (slices.Contains(body.Grants, "authorization_code") && len(body.Grants) <= 2 && (len(body.Grants) == 1 || slices.Contains(body.Grants, "refresh_token")))
 	if body.AuthMethod != "none" || !validGrants || (len(body.Responses) > 0 && (len(body.Responses) != 1 || body.Responses[0] != "code")) || (body.Scope != "" && !validMCPScope(body.Scope)) {
 		oauthError(c, 400, "invalid_client_metadata", "需要 public client、none、authorization_code、code 和画布读取、写入及生成权限")
@@ -61,12 +58,16 @@ func (g *mcpGateway) registerClient(c *gin.Context) {
 			return
 		}
 	}
-	client := &persistence.OAuthClient{ID: identity.Token(), Name: body.Name, RedirectURIs: body.Redirects}
+	client := &persistence.OAuthClient{ID: identity.Token(), Name: body.Name, RedirectURIs: body.Redirects, RefreshEnabled: slices.Contains(body.Grants, "refresh_token")}
 	if err := g.store.RegisterClient(c.Request.Context(), client); err != nil {
 		oauthError(c, 503, "temporarily_unavailable", "应用注册暂时不可用")
 		return
 	}
-	c.JSON(201, gin.H{"client_id": client.ID, "client_name": client.Name, "redirect_uris": client.RedirectURIs, "token_endpoint_auth_method": "none", "grant_types": []string{"authorization_code"}, "response_types": []string{"code"}, "scope": mcpScope})
+	grants := []string{"authorization_code"}
+	if client.RefreshEnabled {
+		grants = append(grants, "refresh_token")
+	}
+	c.JSON(201, gin.H{"client_id": client.ID, "client_name": client.Name, "redirect_uris": client.RedirectURIs, "token_endpoint_auth_method": "none", "grant_types": grants, "response_types": []string{"code"}, "scope": mcpScope})
 }
 func validMCPRedirect(raw string) bool {
 	u, err := url.Parse(raw)
@@ -199,8 +200,12 @@ func (g *mcpGateway) exchangeToken(c *gin.Context) {
 		oauthError(c, 429, "temporarily_unavailable", "兑换过于频繁")
 		return
 	}
+	if v.Get("grant_type") == "refresh_token" {
+		g.refreshAccessToken(c, v)
+		return
+	}
 	if v.Get("grant_type") != "authorization_code" {
-		oauthError(c, 400, "unsupported_grant_type", "只支持 authorization_code；过期后请重新授权")
+		oauthError(c, 400, "unsupported_grant_type", "只支持 authorization_code 和 refresh_token")
 		return
 	}
 	if v.Get("resource") != g.config.URL || v.Get("client_id") == "" || v.Get("redirect_uri") == "" || !validPKCEVerifier(v.Get("code_verifier")) {
@@ -222,9 +227,13 @@ func (g *mcpGateway) exchangeToken(c *gin.Context) {
 		return
 	}
 	var token oauth2.TokenInfo
+	var refresh string
 	err = g.store.Transaction(c.Request.Context(), "oauth-client:"+info.GetUserID()+":"+info.GetClientID(), func(ctx context.Context) error {
 		var exchangeErr error
 		token, exchangeErr = g.manager.GenerateAccessToken(ctx, oauth2.AuthorizationCode, &oauth2.TokenGenerateRequest{ClientID: v.Get("client_id"), RedirectURI: v.Get("redirect_uri"), Code: v.Get("code"), CodeVerifier: v.Get("code_verifier")})
+		if exchangeErr == nil {
+			refresh, exchangeErr = g.store.IssueRefreshGrant(ctx, token, g.config.URL)
+		}
 		return exchangeErr
 	})
 	if err != nil {
@@ -237,7 +246,39 @@ func (g *mcpGateway) exchangeToken(c *gin.Context) {
 		return
 	}
 	c.Header("Pragma", "no-cache")
-	c.JSON(200, gin.H{"access_token": token.GetAccess(), "token_type": "Bearer", "expires_in": int(token.GetAccessExpiresIn().Seconds()), "scope": token.GetScope()})
+	response := gin.H{"access_token": token.GetAccess(), "token_type": "Bearer", "expires_in": int(token.GetAccessExpiresIn().Seconds()), "scope": token.GetScope()}
+	if refresh != "" {
+		response["refresh_token"] = refresh
+	}
+	c.JSON(200, response)
+}
+
+func (g *mcpGateway) refreshAccessToken(c *gin.Context, v url.Values) {
+	resource := v.Get("resource")
+	// The saved grant is always bound to this resource; tolerate clients whose
+	// OAuth library omits the resource indicator during a refresh request.
+	if resource == "" {
+		resource = g.config.URL
+	}
+	if resource != g.config.URL || v.Get("client_id") == "" || v.Get("refresh_token") == "" {
+		oauthError(c, 400, "invalid_request", "客户端、资源或刷新令牌无效")
+		return
+	}
+	if scope := v.Get("scope"); scope != "" && !validMCPScope(scope) {
+		oauthError(c, 400, "invalid_scope", "刷新时不能变更授权范围")
+		return
+	}
+	token, err := g.store.RotateRefresh(c.Request.Context(), v.Get("refresh_token"), v.Get("client_id"), resource, mcpScope)
+	if errors.Is(err, persistence.ErrOAuthRefreshInvalid) {
+		oauthError(c, 400, "invalid_grant", "授权已过期、撤销或刷新令牌无效，请重新授权")
+		return
+	}
+	if err != nil {
+		oauthError(c, 503, "temporarily_unavailable", "授权服务暂时不可用")
+		return
+	}
+	c.Header("Pragma", "no-cache")
+	c.JSON(200, gin.H{"access_token": token.Access, "refresh_token": token.Refresh, "token_type": "Bearer", "expires_in": token.ExpiresIn, "scope": token.Scope})
 }
 
 func validPKCEVerifier(value string) bool {
@@ -257,16 +298,9 @@ func (g *mcpGateway) revokeToken(c *gin.Context) {
 	if !ok {
 		return
 	}
-	info, err := g.store.GetByAccess(c.Request.Context(), v.Get("token"))
-	if err != nil {
+	if err := g.store.RevokePresentedToken(c.Request.Context(), v.Get("token"), v.Get("client_id")); err != nil {
 		oauthError(c, 503, "temporarily_unavailable", "撤销暂时不可用")
 		return
-	}
-	if info != nil && info.GetClientID() == v.Get("client_id") {
-		if err = g.store.RemoveByAccess(c.Request.Context(), v.Get("token")); err != nil {
-			oauthError(c, 503, "temporarily_unavailable", "撤销暂时不可用")
-			return
-		}
 	}
 	c.Status(200)
 }

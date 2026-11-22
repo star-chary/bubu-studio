@@ -1,0 +1,139 @@
+/* 画布视觉使用局部变量，避免改变首页及其他页面。 */
+main.canvas-page {
+  --color-canvas: #0d0e0d;
+  --color-panel: #191b18;
+  --color-border: #383d34;
+  --color-text: #f2f0e6;
+  --color-muted: #a5aa9f;
+  --color-accent: #bbff59;
+  background: var(--color-canvas);
+  color: var(--color-text);
+}
+
+/* 顶部导航、保存状态与账户操作共享同一条工具栏。 */
+main.canvas-page header.canvas-header {
+  top: 0;
+  right: 0;
+  left: 0;
+  min-height: 66px;
+  padding: 0 28px;
+  gap: 18px;
+  border-bottom: 1px solid #30342d;
+  background: #0d0e0df2;
+}
+main.canvas-page .canvas-header .home-button { gap: 8px; color: #f1f0e6; }
+main.canvas-page .canvas-header .brand-mark { width: 30px; height: 30px; }
+main.canvas-page .canvas-brand-name { font-size: 20px; font-weight: 700; letter-spacing: -.05em; }
+main.canvas-page .canvas-home-label { display: inline-flex; align-items: center; gap: 5px; margin-left: 14px; color: #c6cabf; font-size: 13px; }
+main.canvas-page .canvas-home-label > span { font-size: 20px; line-height: 1; }
+main.canvas-page .header-divider { flex: none; background: #3a3e36; }
+main.canvas-page .canvas-header h1 { flex: 1; min-width: 0; color: #e7e8df; font-size: 14px; }
+main.canvas-page .canvas-header .save-controls { position: static; display: flex; flex: none; align-items: center; gap: 10px; margin-left: auto; color: #b7bcb0; pointer-events: auto; white-space: nowrap; }
+main.canvas-page .save-status { display: inline-flex; align-items: center; gap: 6px; }
+main.canvas-page .save-status.is-saved::before { display: grid; width: 15px; height: 15px; place-items: center; border: 1px solid #bbff59; border-radius: 50%; color: #bbff59; content: '✓'; font-size: 10px; line-height: 1; }
+main.canvas-page .save-controls > button { padding: 8px 12px; border: 1px solid #41463d; border-radius: 10px; background: #20231e; color: #eceee4; }
+main.canvas-page .save-controls > button:hover:not(:disabled) { border-color: #77856d; background: #2b3028; }
+main.canvas-page .canvas-header .account-control { flex: none; gap: 9px; margin-left: 0; }
+main.canvas-page .canvas-header .account-control > button { padding: 8px 11px; border-color: #50554b; border-radius: 999px; background: transparent; color: #eeefe5; }
+main.canvas-page .canvas-header .account-control > button:hover:not(:disabled) { border-color: #9ca991; background: #242820; }
+main.canvas-page .canvas-header .account-control > .credit-pill { border-color: transparent; color: #f0f1e7; font-weight: 600; }
+
+/* 节点保留原有尺寸、连接点与预览布局，只改变表面和选中状态。 */
+main.canvas-page .vue-flow .media-node { border-radius: 12px; background: #171a16; box-shadow: 0 0 0 1px #393e35; }
+main.canvas-page .vue-flow .media-node.is-selected { box-shadow: 0 0 0 1.5px #bbff59; }
+main.canvas-page .vue-flow .media-node-header { padding: 0 9px; color: #e2e5d9; font-weight: 500; }
+main.canvas-page .vue-flow .media-node-preview { border: 6px solid #171a16; border-top: 0; border-radius: 0 0 12px 12px; background: #242721; }
+main.canvas-page .vue-flow .media-node.is-selected .media-node-preview { border-color: #171a16; }
+main.canvas-page .vue-flow .media-placeholder svg { fill: #72796d; }
+main.canvas-page .vue-flow .reference-handle { border-color: #10120f; background: #bbff59; }
+main.canvas-page .vue-flow .media-node.reference-target,
+main.canvas-page .vue-flow .media-node.reference-chosen,
+main.canvas-page .vue-flow .media-node.reference-available:hover { box-shadow: 0 0 0 1.5px #bbff59; }
+main.canvas-page .vue-flow .media-node.reference-target .media-node-preview,
+main.canvas-page .vue-flow .media-node.reference-chosen .media-node-preview,
+main.canvas-page .vue-flow .media-node.reference-available:hover .media-node-preview { border-color: #171a16; box-shadow: none; }
+main.canvas-page .vue-flow .reference-state-label { background: #1e271add; color: #d8f5c0; }
+main.canvas-page .vue-flow .vue-flow__edge-path { stroke: #969d8f !important; }
+main.canvas-page .vue-flow .vue-flow__arrowhead polyline { stroke: #969d8f !important; fill: #969d8f !important; }
+main.canvas-page .vue-flow__background pattern circle { fill: #34382f; }
+
+/* 输入、参考和操作处于同一块表面，不再增加内部输入框。 */
+main.canvas-page section.node-prompt-panel { border-color: #41473d; border-radius: 18px; background: #191c18; box-shadow: 0 16px 48px #0008; color: #f2f0e6; }
+main.canvas-page section.node-prompt-panel:focus-within { border-color: #69785d; }
+main.canvas-page .node-prompt-panel .prompt-panel-header { gap: 8px; }
+main.canvas-page .node-prompt-panel .prompt-reference-button { padding: 0 7px; border-radius: 8px; background: transparent; color: #e0e4d9; }
+main.canvas-page .node-prompt-panel .prompt-reference-button:hover { background: #30372b; color: #f4f7ed; }
+main.canvas-page .node-prompt-panel .prompt-reference-button.is-active { background: #35462b; color: #c7ff8c; }
+main.canvas-page .node-prompt-panel .prompt-node-label { background: transparent; color: #aeb5a8; }
+main.canvas-page .node-prompt-panel .prompt-expand-button:hover { background: #30372b; }
+main.canvas-page .node-prompt-panel .prompt-reference { border-color: #4b5346; background: #20241e; }
+main.canvas-page .node-prompt-panel .text-reference { border-color: #4b5346; background: #282f25; color: #dbe8cf; }
+main.canvas-page .node-prompt-panel .text-reference button { color: #d1dbc8; }
+main.canvas-page .node-prompt-panel .first-frame-select[aria-pressed="true"] { background: #4d633b; color: #fff; }
+main.canvas-page .node-prompt-panel .prompt-input { color: #f0f1e9; }
+main.canvas-page .node-prompt-panel .prompt-input:empty::before { color: #8e9688; }
+main.canvas-page .node-prompt-panel .generation-hint { color: #aeb5a8; }
+main.canvas-page .node-prompt-panel .video-reference-status.has-error,
+main.canvas-page .node-prompt-panel .credit-notice { color: #f0bd9e; }
+main.canvas-page .node-prompt-panel .retry-quote { color: #c5eaa8; }
+main.canvas-page .node-prompt-panel .generation-options { gap: 8px; }
+main.canvas-page .node-prompt-panel .video-control:hover,
+main.canvas-page .node-prompt-panel .video-control.is-open,
+main.canvas-page .node-prompt-panel .parameter-trigger:hover,
+main.canvas-page .node-prompt-panel .parameter-trigger.is-open,
+main.canvas-page .node-prompt-panel .model-trigger:hover,
+main.canvas-page .node-prompt-panel .model-trigger.is-open { background: #30372b; }
+main.canvas-page .node-prompt-panel button.generate-button { width: 36px; height: 36px; border-radius: 50%; }
+main.canvas-page .node-prompt-panel button.generate-button:not(:disabled) { background: #bbff59; color: #151711; }
+main.canvas-page .node-prompt-panel button.generate-button:hover:not(:disabled) { background: #ceff87; }
+main.canvas-page .node-prompt-panel button.generate-button:disabled { background: #4a5144; color: #a2ac9a; }
+main.canvas-page .node-prompt-panel .generate-button svg { transform: rotate(90deg); }
+main.canvas-page .node-prompt-panel .generation-spinner { border-color: #35422e; border-right-color: transparent; }
+main.canvas-page .node-prompt-panel .video-popover,
+main.canvas-page .node-prompt-panel .image-parameters,
+main.canvas-page .node-prompt-panel .model-menu,
+main.canvas-page .node-prompt-panel .mention-menu,
+main.canvas-page .node-prompt-panel .credit-cost-popover { border-color: #454c40; background: #20241e; color: #ecefe5; box-shadow: 0 12px 36px #0008; }
+main.canvas-page .node-prompt-panel .choice.is-selected { border-color: #b9ef8a; background: #35432d; color: #f4f7ef; }
+main.canvas-page .node-prompt-panel .parameter-switch:checked { background: #bbff59; }
+main.canvas-page .node-prompt-panel .audio-option input { accent-color: #bbff59; }
+main.canvas-page .node-prompt-panel .duration-slider { background: linear-gradient(to right, #bbff59 var(--duration-progress), #484e44 var(--duration-progress)); }
+main.canvas-page .node-prompt-panel .parameter-slider { background: linear-gradient(to right, #bbff59 var(--parameter-progress), #484e44 var(--parameter-progress)); }
+
+/* 画布工具及临时浮层沿用同一组材质。 */
+main.canvas-page .canvas-toolbar { border-color: #42483d; border-radius: 14px; background: #191c18; box-shadow: 0 8px 24px #0006; }
+main.canvas-page .canvas-toolbar button:hover:not(:disabled) { background: #30372b; }
+main.canvas-page .canvas-toolbar button:active:not(:disabled) { background: #3c4934; }
+main.canvas-page .zoom-value { font-family: inherit; color: #eeefe7; }
+main.canvas-page .gesture-hint { color: #a2aa9c; }
+main.canvas-page .frame-cross { stroke: #bbff59; }
+main.canvas-page .node-media-toolbar,
+main.canvas-page .canvas-context-menu,
+main.canvas-page .task-history { border-color: #42493e; background: #20241e; color: #ecf0e7; }
+main.canvas-page .reference-selection-bar { border-color: #719356; background: #263620; color: #edf8e4; }
+main.canvas-page .reference-selection-bar .reference-selection-copy span { color: #cfe2c3; }
+
+@media (max-width: 1100px) {
+  main.canvas-page .canvas-header .account-email { display: none; }
+}
+@media (max-width: 860px) {
+  main.canvas-page header.canvas-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 12px; min-height: 0; padding: 10px 16px; }
+  main.canvas-page .canvas-header .home-button { grid-column: 1; grid-row: 1; }
+  main.canvas-page .canvas-header .header-divider { display: none; }
+  main.canvas-page .canvas-header h1 { grid-column: 2; grid-row: 1; }
+  main.canvas-page .canvas-header .account-control { grid-column: 3; grid-row: 1; }
+  main.canvas-page .canvas-header .save-controls { grid-column: 1 / -1; grid-row: 2; margin-left: 0; }
+  main.canvas-page .canvas-header .brand-mark { width: 27px; height: 27px; }
+  main.canvas-page .canvas-brand-name { font-size: 18px; }
+  main.canvas-page .canvas-home-label { margin-left: 4px; }
+  main.canvas-page .canvas-header .account-control > button,
+  main.canvas-page .save-controls > button { padding: 6px 9px; }
+}
+@media (max-width: 400px) {
+  main.canvas-page header.canvas-header { gap: 7px; padding-inline: 12px; }
+  main.canvas-page .canvas-header .home-button { gap: 5px; }
+  main.canvas-page .canvas-brand-name { font-size: 16px; }
+  main.canvas-page .canvas-home-label { margin-left: 2px; font-size: 12px; }
+  main.canvas-page .canvas-header .account-control { gap: 3px; }
+  main.canvas-page .canvas-header .account-control > button { padding-inline: 7px; }
+}

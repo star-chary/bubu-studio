@@ -170,5 +170,5 @@ func (s *Store) SaveGeneratedVideo(ctx context.Context, sourceURL, model string,
 	if resp.StatusCode != 200 || resp.ContentLength > MaxVideoBytes {
 		return Asset{}, &Error{502, "RESULT_DOWNLOAD_FAILED", "视频结果不可读取或超过保存大小限制。"}
 	}
-	return s.save(ctx, io.LimitReader(resp.Body, MaxVideoBytes+1), scope, Generated, model, Video)
+	return s.save(ctx, io.LimitReader(resp.Body, MaxVideoBytes+1), scope, Generated, model, Video, false)
 }

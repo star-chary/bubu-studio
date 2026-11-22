@@ -1,0 +1,40 @@
+import { test, expect } from './setup'
+
+test('首页鼠标方块逐渐消失，切换到提示词时清理且不阻挡操作', async ({ page }) => {
+  await page.route('**/api/prompts?**', route => route.fulfill({ json: { prompts: [], hasMore: false } }))
+  await page.goto('/')
+  const trail = page.locator('.home-cursor-trail')
+  const pixels = trail.locator('.home-cursor-pixel')
+  await expect(trail).toBeAttached()
+  let x = 100
+  await expect.poll(async () => {
+    x += 20
+    await page.mouse.move(x, 160)
+    return pixels.count()
+  }).toBeGreaterThan(0)
+  await expect(pixels).toHaveCount(0, { timeout: 3000 })
+
+  await page.mouse.move(350, 200)
+  await expect(pixels).not.toHaveCount(0)
+  await page.getByRole('link', { name: '提示词', exact: true }).click()
+  await expect(trail).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '提示词', exact: true })).toBeVisible()
+})
+
+test('顶部 MCP 入口可打开并关闭连接面板', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'MCP 连接' }).click()
+  await expect(page.getByRole('dialog', { name: '连接 Bubu 画布' })).toBeVisible()
+  await expect(page.locator('.home-cursor-trail')).toHaveCount(0)
+  await page.getByRole('button', { name: '关闭 MCP 连接' }).click()
+  await expect(page.getByRole('dialog', { name: '连接 Bubu 画布' })).toHaveCount(0)
+  await expect(page.locator('.home-cursor-trail')).toBeAttached()
+})
+
+test('减少动态效果时不创建鼠标方块', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await page.mouse.move(120, 140)
+  await page.mouse.move(200, 160)
+  await expect(page.locator('.home-cursor-pixel')).toHaveCount(0)
+})
