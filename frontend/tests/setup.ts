@@ -22,6 +22,7 @@ export const test = base.extend<{ isolateCloud: void }>({
     await page.route('**/api/assets?*', (route) => route.abort())
     await page.route('**/api/images/generations', (route) => route.abort())
     await page.route('**/api/videos/generations', (route) => route.abort())
+    await page.route('**/api/prompts/optimize', (route) => route.abort())
     await page.route('**/api/model-catalog', (route) => route.abort())
     await use()
   }, { auto: true }],

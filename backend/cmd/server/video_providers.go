@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+
 	"frame-space/backend/internal/apimart"
 	"frame-space/backend/internal/ark"
 	"frame-space/backend/internal/persistence"
@@ -11,10 +13,14 @@ import (
 type generators struct {
 	*ark.Client
 	apimartVideo persistence.VideoGenerator
-	apimartImage *apimart.Client
+	apimart      *apimart.Client
 }
 
-func (g *generators) APIMartImageGenerator() persistence.APIMartImageGenerator { return g.apimartImage }
+func (g *generators) APIMartImageGenerator() persistence.APIMartImageGenerator { return g.apimart }
+
+func (g *generators) OptimizePrompt(ctx context.Context, instructions, prompt string) (string, error) {
+	return g.apimart.OptimizePrompt(ctx, instructions, prompt)
+}
 
 func (g *generators) VideoGeneratorFor(provider string) persistence.VideoGenerator {
 	switch provider {

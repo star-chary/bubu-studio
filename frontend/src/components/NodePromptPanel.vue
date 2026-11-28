@@ -7,7 +7,8 @@ import { DEFAULT_IMAGE_MODEL, normalizeImageOptions, type ImageModelId, type Ima
 import { VIDEO_MODEL, normalizeVideoOptions, videoModelDefinition, type VideoMode, type VideoModelId, type VideoOptions } from '../models/videoModels'
 import PromptEditor from './PromptEditor.vue'
 import { generationStatusLabel } from '../canvas/generationStatus'
-import { hasPromptReferences, type MentionCandidate, type PromptPart } from '../canvas/prompt'
+import { draftParts, hasPromptReferences, MAX_GENERATION_PROMPT_CHARACTERS, type MentionCandidate, type PromptPart } from '../canvas/prompt'
+import { usePromptOptimization } from '../canvas/usePromptOptimization'
 import { apimartReferenceSummary } from '../canvas/videoReferences'
 import { type ModelSelection } from '../models/modelCatalog'
 import { catalogModelFor } from '../models/staticModelCatalog'
@@ -89,16 +90,32 @@ const textVideo = computed(() => props.kind === 'video' && (provider.value === '
 
 const generating = computed(() => props.generation?.status === 'generating')
 const promptLength = computed(() => [...props.effectivePrompt.trim()].length)
+const promptTooLong = computed(() => promptLength.value > MAX_GENERATION_PROMPT_CHARACTERS)
 const hasMentions = computed(() => hasPromptReferences(props.promptParts))
 const mentionError = computed(() => textVideo.value ? '' : props.promptParts?.some((part) => part.type === 'reference' && !props.candidates.some((c) => c.id === part.nodeId && c.selected && !c.error)) ? '提示词中的素材标签已失效，请重新选择参考素材' : '')
 const selectedVideoModel = computed(() => props.videoModel ?? VIDEO_MODEL)
 const selectedVideoMode = computed(() => compatibleVideoMode(props.videoMode ?? 'reference', provider.value === 'apimart' ? apimartVideoModes(props.modelSelection?.modelId) : ['text', 'reference']) ?? 'reference')
 const imageVideo = computed(() => props.kind === 'video' && selectedVideoMode.value === 'image')
+const optimizationDraft = computed(() => {
+  if (!props.editable || props.kind === 'audio') return null
+  const prefix = props.textReferences.map((reference) => reference.text).filter((text) => text.trim()).join('\n\n').trimStart()
+  return {
+    nodeId: props.nodeId,
+    kind: props.kind,
+    parts: draftParts({ prompt: props.modelValue, promptParts: props.promptParts }),
+    maxCharacters: MAX_GENERATION_PROMPT_CHARACTERS - (prefix ? [...prefix].length + 2 : 0),
+    referenceIds: props.references.map((reference) => reference.id),
+    videoMode: props.kind === 'video' ? selectedVideoMode.value : undefined,
+    firstFrameId: props.firstFrameId,
+    selectingReferences: props.selectingReferences,
+  }
+})
+const { optimizing, canOptimize, optimizationFeedback, optimizePrompt, undoOptimization } = usePromptOptimization(optimizationDraft, input)
 const videoDefinition = computed(() => videoModelDefinition(selectedVideoModel.value))
 const video = computed(() => normalizeVideoOptions(selectedVideoModel.value, props.videoOptions))
 const insufficientCredits = computed(() => !!props.creditQuote && props.creditsAvailable !== null && props.creditsAvailable < props.creditQuote.points)
 const generateDisabled = computed(() => {
-  if (!props.canGenerate || mentionError.value || generating.value || props.mediaLoading || props.selectingReferences || props.referenceError || promptLength.value > 2000 || !props.persistenceEnabled) return true
+  if (!props.canGenerate || mentionError.value || generating.value || props.mediaLoading || props.selectingReferences || props.referenceError || promptTooLong.value || !props.persistenceEnabled) return true
   if ((props.kind === 'image' || textVideo.value || apimartVideo.value) && !promptLength.value) return true
   if (apimartVideo.value && selectedVideoMode.value === 'reference' && !props.references.length) return true
   return !props.inputReady || props.quoteStatus !== 'ready' || !props.creditQuote || props.creditsStatus !== 'ready' || insufficientCredits.value
@@ -135,7 +152,7 @@ const layout = computed(() => {
   const width = Math.min(expanded.value ? 840 : 660, windowSize.value.width - margin * 2)
   const videoHeight = (windowSize.value.width <= 600 ? 306 : 242) + (props.references.length ? 70 : 0)
   const imageHeight = (props.references.length ? 282 : 222) + (windowSize.value.width <= 600 ? 38 : 0)
-  const baseHeight = (props.kind === 'video' ? videoHeight + 28 : imageHeight) + (props.textReferences.length ? 40 : 0)
+  const baseHeight = (props.kind === 'video' ? videoHeight + 28 : imageHeight) + (props.textReferences.length ? 40 : 0) + (optimizationFeedback.value ? 28 : 0)
   const maxX = windowSize.value.width - width - margin
   const below = props.anchor.y + props.anchor.height + 12
   // 放大时优先使用节点下方的可见空间，至少保留基础高度。
@@ -242,6 +259,20 @@ onBeforeUnmount(() => {
         <span>{{ nodeName }}</span>
       </span>
       <button
+        v-if="optimizationDraft"
+        class="prompt-optimize-button"
+        type="button"
+        aria-label="优化提示词"
+        :aria-busy="optimizing"
+        :disabled="!canOptimize"
+        @click="optimizePrompt"
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M9 2.5c.8 3.8 2.2 5.2 6 6-3.8.8-5.2 2.2-6 6-.8-3.8-2.2-5.2-6-6 3.8-.8 5.2-2.2 6-6Z M15.5 12.5v5 M13 15h5" />
+        </svg>
+        {{ optimizing ? '优化中…' : '优化提示词' }}
+      </button>
+      <button
         type="button"
         class="prompt-expand-button"
         :aria-label="expanded ? '恢复输入框大小' : '放大输入框'"
@@ -284,12 +315,16 @@ onBeforeUnmount(() => {
       :model-value="modelValue" :parts="promptParts" :candidates="textVideo ? [] : candidates" :add-reference="addReference"
       @change="emit('update:promptParts', $event)"
     />
+    <div v-if="optimizationFeedback" class="prompt-optimization-feedback" :class="{ 'is-error': optimizationFeedback.failed }">
+      <span role="status">{{ optimizationFeedback.message }}</span>
+      <button v-if="optimizationFeedback.appliedParts" type="button" aria-label="撤销优化" @click="undoOptimization">撤销</button>
+    </div>
     <p v-if="mentionError" class="generation-hint mention-generation-status" role="status">{{ mentionError }}</p>
     <p v-if="generation?.pollingError" class="generation-hint" role="status">{{ generation.pollingError }}</p>
     <button v-if="generation?.taskStatus === 'storage_failed'" class="retry-video-storage" type="button" @click="emit('retryStorage')">重试保存视频</button>
     <p v-if="generation?.error" class="generation-error" role="alert">{{ generation.error }}</p>
     <p v-if="generation?.errorCode === 'SUBMISSION_UNKNOWN'" class="generation-hint" role="status">再次点击生成会创建新任务，原任务可能已受理并产生费用，请先核查原任务。</p>
-    <p v-if="canGenerate && ((kind === 'image' && referenceError) || promptLength > 2000)" class="generation-hint">{{ promptLength > 2000 ? '提示词最多 2000 字' : referenceError }}</p>
+    <p v-if="canGenerate && ((kind === 'image' && referenceError) || promptTooLong)" class="generation-hint">{{ promptTooLong ? `提示词最多 ${MAX_GENERATION_PROMPT_CHARACTERS} 字` : referenceError }}</p>
     <p v-else-if="apimartImage && promptLength && !inputReady && persistenceEnabled && !mentionError" class="generation-hint">模型参数不完整或无效，请重新选择参数后生成</p>
     <p v-else-if="kind === 'image' && references.length && !hasMentions && (canGenerate || provider === 'apimart')" class="generation-hint">将使用以上 {{ references.length }} 张参考图片{{ provider === 'ark' ? `，生成${image.count === 1 ? '单张图片' : `${image.count} 张图片`}` : '' }}</p>
     <template v-if="kind === 'video'">
@@ -369,6 +404,38 @@ onBeforeUnmount(() => {
 .prompt-node-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; margin-right: auto; height: 28px; padding: 0 9px; border-radius: 14px; background: #333; color: #b2b2b2; font-size: 12px; line-height: 1; }
 .prompt-node-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prompt-node-label svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.prompt-optimize-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--color-accent, #bbff59) 27%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-accent, #bbff59) 8%, transparent);
+  color: var(--color-text, #ededed);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.prompt-optimize-button svg { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--color-accent, #bbff59); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.prompt-optimize-button:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent, #bbff59) 15%, transparent); }
+.prompt-optimize-button:active:not(:disabled) { background: color-mix(in srgb, var(--color-accent, #bbff59) 22%, transparent); }
+.prompt-optimize-button:disabled:not([aria-busy="true"]) { opacity: .52; cursor: not-allowed; }
+.prompt-optimize-button[aria-busy="true"] { cursor: progress; }
+.prompt-optimize-button:focus-visible, .prompt-optimization-feedback button:focus-visible { outline: 2px solid var(--color-accent, #bbff59); outline-offset: 2px; }
+.prompt-optimization-feedback { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; color: var(--color-muted, #bbb); font-size: 12px; line-height: 1.5; }
+.prompt-optimization-feedback.is-error { color: #f0bd9e; }
+.prompt-optimization-feedback button { padding: 0 4px; border: 0; border-radius: 4px; background: none; color: var(--color-accent, #bbff59); font: inherit; cursor: pointer; }
+@media (max-width: 420px) {
+  .prompt-node-label { flex: 1; padding-inline: 0; }
+  .prompt-node-label svg { display: none; }
+  .prompt-optimize-button { padding-inline: 6px; }
+}
+@media (pointer: coarse) {
+  .prompt-optimize-button { min-height: 44px; }
+}
 .prompt-expand-button { display: flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; margin-right: -4px; border: 0; border-radius: 6px; background: transparent; color: #999; cursor: pointer; }
 .prompt-expand-button:hover { background: #373737; color: #eee; }
 .prompt-expand-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

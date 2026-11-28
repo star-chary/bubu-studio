@@ -112,6 +112,12 @@ function replace(start: number, end: number, inserted: PromptPart[]) {
   const caret = start + inserted.reduce((sum, part) => sum + partLength(part), 0)
   restore({ anchor: caret, focus: caret })
 }
+function applyOptimizedPrompt(parts: PromptPart[]) {
+  if (composing || !editor.value) return false
+  closeMenu()
+  replace(0, current.value.reduce((length, part) => length + partLength(part), 0), parts)
+  return true
+}
 function insertText(text: string) {
   const selection = capture()
   replace(Math.min(selection.anchor, selection.focus), Math.max(selection.anchor, selection.focus), [{ type: 'text', text }])
@@ -261,7 +267,7 @@ watch(() => props.candidates, () => {
 }, { deep: true })
 onMounted(() => { document.addEventListener('pointerdown', outside, true); window.addEventListener('resize', positionMenu) })
 onBeforeUnmount(() => { document.removeEventListener('pointerdown', outside, true); window.removeEventListener('resize', positionMenu) })
-defineExpose({ focus, capture, restore, closeMenu })
+defineExpose({ focus, capture, restore, closeMenu, applyOptimizedPrompt, undoEdit: () => { if (!composing) history() } })
 </script>
 
 <template>

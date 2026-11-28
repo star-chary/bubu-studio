@@ -59,7 +59,7 @@ func main() {
 	if err != nil {
 		log.Fatal("APIMART_PROXY_URL 配置无效：必须是本机 HTTP 代理地址。")
 	}
-	generator := &generators{Client: ark.NewClient(os.Getenv("ARK_API_KEY")), apimartVideo: apimartClient, apimartImage: apimartClient}
+	generator := &generators{Client: ark.NewClient(os.Getenv("ARK_API_KEY")), apimartVideo: apimartClient, apimart: apimartClient}
 	workerDone := make(chan struct{})
 	if url := os.Getenv("DATABASE_URL"); url != "" {
 		connectCtx, cancel := context.WithTimeout(ctx, 20*time.Second)

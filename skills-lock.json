@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "image-generation": {
+      "source": "shinpr/mcp-image",
+      "sourceType": "github",
+      "skillPath": "skills/image-generation/SKILL.md",
+      "computedHash": "13d9e77ddc52f0ca4b4249ed60d9c15c37a1f606c95291e74f67e23aa69980e2"
+    }
+  }
+}

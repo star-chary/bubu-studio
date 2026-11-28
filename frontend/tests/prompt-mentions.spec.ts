@@ -60,6 +60,93 @@ async function save(page: Page) {
 }
 async function reopen(page: Page) { await page.getByRole('article', { name: '创作节点', exact: true }).click({ position: { x: 65, y: 75 } }) }
 
+test('优化图片提示词直接写回，重复引用的身份可保存并一步撤销', async ({ page }) => {
+  const db = await setup(page)
+  const input = editor(page)
+  const optimize = page.getByRole('button', { name: '优化提示词', exact: true })
+  await expect(optimize).toBeDisabled()
+  await input.fill('A cup in the color of ')
+  await mention(page, '茶叶.png')
+  await input.pressSequentially(' against ')
+  await mention(page, '天空.png')
+  await input.pressSequentially(' with accents from ')
+  await input.pressSequentially('@')
+  await popup(page).locator('.mention-main').getByRole('button', { name: '引用 茶叶.png', exact: true }).click()
+  const original = await input.innerText()
+
+  await page.route('**/api/prompts/optimize', (route) => {
+    const request = route.request().postDataJSON()
+    expect(request).toMatchObject({ kind: 'image', maxCharacters: 2000 })
+    expect(request.prompt.replace(/\s+/g, ' ')).toBe('A cup in the color of [[BUBU_REF_IMAGE_1]] against [[BUBU_REF_IMAGE_2]] with accents from [[BUBU_REF_IMAGE_3]]')
+    return route.fulfill({ json: { prompt: 'A centered ceramic cup borrows its color from [[BUBU_REF_IMAGE_1]]. The background follows [[BUBU_REF_IMAGE_2]], with matching accents from [[BUBU_REF_IMAGE_3]].' } })
+  })
+  await optimize.click()
+  await expect(input).toContainText('A centered ceramic cup')
+  await expect(chips(page)).toHaveText(['图片1', '图片2', '图片1'])
+  await expect(page.locator('.vue-flow__edge')).toHaveCount(2)
+  await page.getByRole('button', { name: '撤销优化' }).click()
+  await expect(input).toHaveText(original)
+  await expect(chips(page)).toHaveText(['图片1', '图片2', '图片1'])
+
+  await optimize.click()
+  await expect(input).toContainText('A centered ceramic cup')
+  await save(page)
+  expect(db.target().promptParts?.filter((part) => part.type === 'reference').map((part) => part.nodeId)).toEqual([teaID, skyID, teaID])
+  expect(db.target().referenceIds).toEqual([teaID, skyID])
+  expect(db.calls()).toBe(0)
+})
+
+test('优化视频提示词保留媒体标签，校验失败或在等待期间修改时保留当前稿', async ({ page }) => {
+  await setup(page, 'video')
+  const input = editor(page)
+  const optimize = page.getByRole('button', { name: '优化提示词', exact: true })
+  await input.fill('杯子外观参考 ')
+  await mention(page, '茶叶.png')
+  await input.pressSequentially(' 动作参考 ')
+  await mention(page, '镜头.mp4', '视频')
+  await page.keyboard.insertText(' 原声参考 @音频1。')
+  await expect(popup(page)).toBeVisible()
+  await input.press('Escape')
+  const original = await input.innerText()
+  let response = '杯子参考 [[BUBU_REF_IMAGE_1]]，原声使用 [[BUBU_REF_AUDIO_3]]。'
+  let releaseResponse = () => {}
+  let holdResponse: Promise<void> | undefined
+  await page.route('**/api/prompts/optimize', async (route) => {
+    const request = route.request().postDataJSON()
+    expect(request.kind).toBe('video')
+    expect(request.prompt).toContain('[[BUBU_REF_IMAGE_1]]')
+    expect(request.prompt).toContain('[[BUBU_REF_VIDEO_2]]')
+    expect(request.prompt).toContain('[[BUBU_REF_AUDIO_3]]')
+    expect(request.prompt).not.toMatch(/茶叶\.png|镜头\.mp4|@音频1/)
+    await holdResponse
+    await route.fulfill({ json: { prompt: response } })
+  })
+  await page.setViewportSize({ width: 375, height: 812 })
+  const buttonBox = (await optimize.boundingBox())!
+  expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(359)
+  await optimize.click()
+  await expect(page.getByText('优化结果的素材引用校验失败，请重试。')).toBeVisible()
+  await expect(input).toHaveText(original)
+
+  response = '沿用 [[BUBU_REF_IMAGE_1]] 的杯子外观，动作参照 [[BUBU_REF_VIDEO_2]]，保留 [[BUBU_REF_AUDIO_3]] 的原声。'
+  await optimize.click()
+  await expect(input).toContainText('沿用')
+  await expect(input).toContainText('@音频1')
+  await expect(chips(page)).toHaveText(['图片1', '视频1'])
+  await input.press('Control+z')
+  await expect(input).toHaveText(original)
+
+  holdResponse = new Promise<void>((resolve) => { releaseResponse = resolve })
+  await optimize.click()
+  await expect(optimize).toHaveAttribute('aria-busy', 'true')
+  await input.press('Control+End')
+  await input.pressSequentially('保持暖光。')
+  releaseResponse()
+  await expect(page.getByText('提示词或参考素材已更新，请重新优化。')).toBeVisible()
+  await expect(input).toContainText('保持暖光。')
+  await expect(chips(page)).toHaveText(['图片1', '视频1'])
+})
+
 test('素材选择同步标签、参考和连线；重复提及不重复引用，刷新恢复稳定身份', async ({ page }, info) => {
   const db = await setup(page)
   await editor(page).fill('参考 ')

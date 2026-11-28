@@ -1,5 +1,7 @@
 import type { MediaNodeData } from './media'
 
+export const MAX_GENERATION_PROMPT_CHARACTERS = 2000
+
 // Names are fallback display text, never resource identity. Draft references follow
 // a node; a later generation adapter must freeze its asset key at submission.
 export type PromptPart = { type: 'text'; text: string } | {

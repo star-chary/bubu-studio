@@ -34,6 +34,8 @@ func NewRouter(generator imageGenerator, store AssetStore, db *persistence.Store
 	})
 	router.POST("/api/images/generations", imageHandler(generator, store, db))
 	router.POST("/api/videos/generations", videoHandler(store, db))
+	optimizer, _ := generator.(promptOptimizer)
+	router.POST("/api/prompts/optimize", promptOptimizationHandler(optimizer))
 	registerAssets(router, store, db)
 	registerPersistence(router, db, store)
 	registerCredits(router, db)
