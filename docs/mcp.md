@@ -95,7 +95,26 @@ MCP 客户端连接 /mcp → OAuth 元数据和应用注册
 
 `model` 包含 `provider`、`modelId` 和可选 `parameters`；APIMart 参数按 `list_generation_models` 返回的名称填写，未填写的基础参数使用现有模型默认值。修改模型时，`parameters` 按整组提供，支持已有的参数别名。Ark 图片 / 视频的参数分别放在 `imageOptions` / `videoOptions`。`videoMode` 为 `text`、`image` 或 `reference`；单图起始画面模式还须提供同画布 `referenceIds` 和 `firstFrameId`。
 
-传入 `prompt` 但不传 `promptParts` 会清除旧结构化标签；若需保留标签，应同时提供与提示词一致的 `promptParts`。版本不匹配时拒绝写入；更改时保留快照中未指定的其他字段。该工具只保存节点草稿，不发起生成、不冻结积分。
+**提示词中提到参考图片或视频时，用 `promptParts` 写入网页的 @ 标签。** 每个标签只需 `type: "reference"` 和素材的 `nodeId`。服务端使用同一画布中该节点的名称和类型，按片段顺序拼出 `prompt`。素材编号由附件顺序决定，生成时再按模型转换。同一素材可多次提及，附件只添加一次。
+
+例如，目标节点已添加人物图和场景图，调用 `configure_canvas_node` 时可只在 `patch` 中写入以下内容。请将示例 ID 换成 `get_canvas` 返回的实际素材节点 ID。
+
+```json
+{
+  "promptParts": [
+    { "type": "text", "text": "让" },
+    { "type": "reference", "nodeId": "11111111-1111-4111-8111-111111111111" },
+    { "type": "text", "text": "走进" },
+    { "type": "reference", "nodeId": "22222222-2222-4222-8222-222222222222" }
+  ]
+}
+```
+
+- 省略 `referenceIds` 沿用原列表。若要新增参考，在同一次调用中传入完整有序的 `referenceIds`，包含仍要保留的旧素材。替换列表或切换模式时，如需移除旧标签，请一并更新提示词。
+- 图片只能引用图片。视频的 `reference` 模式可标注图片和视频，`image` 模式只可标注首帧，`text` 模式不使用素材标签。保存时检查节点和参考关系，提交生成时仍检查素材是否已保存及模型限制。
+- 非空 `promptParts` 整体替换提示词。若同时传入 `prompt`，须与按片段拼接的文字完全一致（标签拼作 `@素材名称`）。仅传 `prompt` 会清除旧标签，普通文字中的“图片一”或“@名称”不会自动绑定素材。传空数组只移除结构化标签，未传 `prompt` 时保留原文字。
+
+版本不匹配或引用无效时拒绝写入。该工具只保存节点草稿，不发起生成、不冻结积分。
 
 ### `quote_generation`：查询积分报价
 

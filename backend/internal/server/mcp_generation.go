@@ -114,19 +114,32 @@ func registerMCPGenerationTools(server *mcp.Server, g *mcpGateway) {
 		"modelId":  map[string]any{"type": "string", "minLength": 1, "maxLength": 200}, "parameters": parameterObject,
 	}}
 	promptPart := map[string]any{"type": "object", "additionalProperties": false, "required": []string{"type"}, "properties": map[string]any{
-		"type": map[string]any{"type": "string", "enum": []string{"text", "reference"}}, "text": map[string]any{"type": "string"},
-		"nodeId": id("被引用节点 ID"), "kind": map[string]any{"type": "string", "enum": []string{"image", "video"}}, "name": map[string]any{"type": "string"},
+		"type":   map[string]any{"type": "string", "enum": []string{"text", "reference"}, "description": "普通文字用 text，@ 图片或视频标签用 reference。"},
+		"text":   map[string]any{"type": "string", "description": "仅 text 片段使用，保留空格和标点。"},
+		"nodeId": id("reference 必填。使用 referenceIds 中的素材节点 ID，可重复提及。"),
+		"kind":   map[string]any{"type": "string", "enum": []string{"image", "video"}, "description": "可省略，由服务端读取素材类型。"},
+		"name":   map[string]any{"type": "string", "description": "可省略，由服务端读取素材名称。"},
 	}}
 	patchSchema := map[string]any{"type": "object", "additionalProperties": false, "minProperties": 1, "properties": map[string]any{
-		"name": map[string]any{"type": "string", "maxLength": 255}, "prompt": map[string]any{"type": "string", "maxLength": 10000},
-		"promptParts": map[string]any{"type": "array", "maxItems": 1000, "items": promptPart}, "model": modelSchema,
+		"name":         map[string]any{"type": "string", "maxLength": 255},
+		"prompt":       map[string]any{"type": "string", "maxLength": 10000, "description": "纯文本提示词，单独传会清除旧标签。使用 promptParts 时请省略。"},
+		"promptParts":  map[string]any{"type": "array", "maxItems": 1000, "items": promptPart, "description": "按顺序完整替换提示词。服务端补全标签并拼接 prompt。改写已有提示词时保留需要的 reference 片段。"},
+		"model":        modelSchema,
 		"imageOptions": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"resolution", "ratio"}, "properties": map[string]any{"resolution": map[string]any{"type": "string"}, "ratio": map[string]any{"type": "string"}, "count": map[string]any{"type": "integer", "enum": []int{1}}}},
 		"videoOptions": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"resolution", "ratio", "duration", "generateAudio"}, "properties": map[string]any{"resolution": map[string]any{"type": "string"}, "ratio": map[string]any{"type": "string"}, "duration": map[string]any{"type": "integer"}, "generateAudio": map[string]any{"type": "boolean"}}},
 		"videoMode":    map[string]any{"type": "string", "enum": []string{"text", "image", "reference"}},
-		"referenceIds": map[string]any{"type": "array", "maxItems": 50, "items": id("同画布参考节点 ID")}, "firstFrameId": map[string]any{"type": "string", "maxLength": 36},
+		"referenceIds": map[string]any{"type": "array", "maxItems": 50, "items": id("同画布参考节点 ID"), "description": "按附件顺序完整替换参考列表，省略则沿用原列表。新增引用时一并传入，保留仍需使用的素材 ID，不重复添加。"},
+		"firstFrameId": map[string]any{"type": "string", "maxLength": 36},
 	}}
 	mcp.AddTool(server, &mcp.Tool{Name: "list_generation_models", Title: "查看生成模型", Description: "列出当前支持报价和生成的图片、视频模型及参数。每个图片任务输出一张；参考模式、参数和供应商必须以实际配置为准。", InputSchema: map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{"kind": map[string]any{"type": "string", "enum": []string{"image", "video"}}}}, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, g.listGenerationModels)
-	mcp.AddTool(server, &mcp.Tool{Name: "configure_canvas_node", Title: "配置画布节点", Description: "修改已保存图片或视频节点的提示词、模型、参数和同画布参考。必须提供读取或创建时得到的画布版本；请先保存并离开网页中的画布。修改 prompt 且未提供 promptParts 时会清除旧结构化标签；model.parameters 是整组替换。不会提交生成或扣积分。", InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"canvasId", "nodeId", "expectedVersion", "patch"}, "properties": map[string]any{"canvasId": id("画布 ID"), "nodeId": id("目标节点 ID"), "expectedVersion": map[string]any{"type": "integer", "minimum": 0}, "patch": patchSchema}}, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false}}, g.configureCanvasNode)
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "configure_canvas_node", Title: "配置画布节点",
+		Description: `修改已保存图片或视频节点的提示词、模型、参数和同画布参考。请先保存并离开画布，传入读取或创建时得到的版本。
+提示词提到参考素材时，必须用 promptParts 写入 @ 标签，不要手写“图片一”“图片2”或“@名称”代替。示例 {"promptParts":[{"type":"text","text":"让"},{"type":"reference","nodeId":"素材节点UUID"},{"type":"text","text":"挥手"}]}。引用须在已有或本次传入的 referenceIds 中。图片仅引用图片，视频 text 模式不支持标签，image 模式仅引用首帧。服务端按附件顺序和模型转换编号。
+单独修改 prompt 会清除旧标签。model.parameters 整组替换。只保存草稿，不提交生成或扣积分。`,
+		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"canvasId", "nodeId", "expectedVersion", "patch"}, "properties": map[string]any{"canvasId": id("画布 ID"), "nodeId": id("目标节点 ID"), "expectedVersion": map[string]any{"type": "integer", "minimum": 0}, "patch": patchSchema}},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false},
+	}, g.configureCanvasNode)
 	mcp.AddTool(server, &mcp.Tool{Name: "quote_generation", Title: "查询生成报价", Description: "依据已保存节点及参考素材获取本次生成积分和账户余额，不提交任务。每次图片任务生成一张。提交时必须原样使用本次返回的版本、报价和 quoteHash；节点或报价变化后请重新报价。", InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"canvasId", "nodeId"}, "properties": map[string]any{"canvasId": id("画布 ID"), "nodeId": id("节点 ID")}}, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, g.quoteGeneration)
 	mcp.AddTool(server, &mcp.Tool{Name: "start_generation", Title: "提交生成任务", Description: "提交已报价的图片或视频任务，会冻结并可能消耗用户积分。只在用户要求生成且接受报价后调用；taskId 应由客户端预先生成，重试同一任务必须复用同一 ID 和报价。结果不确定时先查询任务，切勿创建新任务自动重试。", InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"canvasId", "nodeId", "taskId", "canvasVersion", "points", "priceVersion", "quoteHash"}, "properties": map[string]any{"canvasId": id("画布 ID"), "nodeId": id("节点 ID"), "taskId": id("客户端预先生成的任务 UUID"), "canvasVersion": map[string]any{"type": "integer", "minimum": 0}, "points": map[string]any{"type": "integer", "minimum": 1}, "priceVersion": map[string]any{"type": "string", "minLength": 1, "maxLength": 200}, "quoteHash": map[string]any{"type": "string", "minLength": 64, "maxLength": 64}}}, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, IdempotentHint: true}}, g.startGeneration)
 	mcp.AddTool(server, &mcp.Tool{Name: "get_generation_task", Title: "查询生成任务", Description: "查询用户自己画布的生成任务状态、积分状态和保存结果；返回画布链接，不返回私有对象或供应商地址。", InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"taskId"}, "properties": map[string]any{"taskId": id("任务 ID")}}, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, g.getGenerationTask)
@@ -372,7 +385,9 @@ func (g *mcpGateway) generationFailure(operation, userID string, err error) erro
 	case errors.Is(err, persistence.ErrModelGenerationNotEnabled):
 		return errors.New("当前模型不支持生成或没有可用报价")
 	case errors.Is(err, persistence.ErrPromptReferences):
-		return errors.New("提示词中的素材标签和参考节点不一致")
+		return errors.New("提示词中的素材标签和参考节点不一致，请检查 nodeId、referenceIds 和视频模式，首帧模式只能引用首帧")
+	case errors.Is(err, persistence.ErrPromptMismatch):
+		return errors.New("prompt 与 promptParts 拼接结果不一致，请省略 prompt，由服务端自动生成")
 	case errors.Is(err, persistence.ErrReferenceSize), errors.Is(err, persistence.ErrNanoReferenceSize):
 		return errors.New("参考素材大小超过模型限制")
 	case errors.Is(err, persistence.ErrInvalid):

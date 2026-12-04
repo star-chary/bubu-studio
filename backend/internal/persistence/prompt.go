@@ -56,29 +56,33 @@ func (n NodeData) HasPromptReferences() bool {
 }
 
 func validPromptParts(n Node) bool {
-	parts := n.Data.PromptParts
-	if len(parts) == 0 {
+	if len(n.Data.PromptParts) == 0 {
 		return true
 	}
+	text, ok := promptPartsText(n, n.Data.PromptParts)
+	return ok && text == n.Data.Prompt
+}
+
+func promptPartsText(n Node, parts []PromptPart) (string, bool) {
 	if len(parts) > 1000 || n.Data.Kind == "audio" {
-		return false
+		return "", false
 	}
 	var text strings.Builder
 	for _, part := range parts {
 		switch part.Type {
 		case "text":
 			if part.NodeID != "" || part.Kind != "" || part.Name != "" {
-				return false
+				return "", false
 			}
 			text.WriteString(part.Text)
 		case "reference":
 			if !ValidID(part.NodeID) || part.NodeID == n.ID || part.Text != "" || (part.Kind != "image" && part.Kind != "video") || (n.Data.Kind == "image" && part.Kind != "image") || strings.TrimSpace(part.Name) == "" || utf8.RuneCountInString(part.Name) > 255 {
-				return false
+				return "", false
 			}
 			text.WriteString("@" + part.Name)
 		default:
-			return false
+			return "", false
 		}
 	}
-	return text.String() == n.Data.Prompt && utf8.RuneCountInString(text.String()) <= 10000
+	return text.String(), utf8.RuneCountInString(text.String()) <= 10000
 }

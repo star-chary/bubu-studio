@@ -20,6 +20,7 @@ var (
 	ErrReferenceSize             = errors.New("reference images exceed model size limit")
 	ErrNanoReferenceSize         = errors.New("nano reference images exceed model size limit")
 	ErrPromptReferences          = errors.New("invalid prompt reference binding")
+	ErrPromptMismatch            = errors.New("prompt does not match prompt parts")
 	ErrModelGenerationNotEnabled = errors.New("model generation not enabled")
 )
 

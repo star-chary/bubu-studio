@@ -25,6 +25,7 @@ test('顶部 MCP 入口可打开并关闭连接面板', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'MCP 连接' }).click()
   await expect(page.getByRole('dialog', { name: '连接 Bubu 画布' })).toBeVisible()
+  await expect(page.getByLabel('接入提示词')).toHaveValue(/promptParts.*@ 标签.*referenceIds/)
   await expect(page.locator('.home-cursor-trail')).toHaveCount(0)
   await page.getByRole('button', { name: '关闭 MCP 连接' }).click()
   await expect(page.getByRole('dialog', { name: '连接 Bubu 画布' })).toHaveCount(0)

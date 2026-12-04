@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"frame-space/backend/internal/apimart"
 	"frame-space/backend/internal/ark"
@@ -28,6 +29,67 @@ type CanvasNodePatch struct {
 	VideoMode    *string           `json:"videoMode,omitempty"`
 	ReferenceIDs *[]string         `json:"referenceIds,omitempty"`
 	FirstFrameID *string           `json:"firstFrameId,omitempty"`
+}
+
+// Resolve mentions against the locked snapshot and the final reference list.
+// A mention never adds or reorders attachments implicitly.
+func (patch *CanvasNodePatch) resolvePrompt(snapshot Snapshot, node Node) error {
+	parts := node.Data.PromptParts
+	if patch.PromptParts != nil {
+		parts = slices.Clone(*patch.PromptParts)
+	} else if patch.Prompt != nil || (patch.ReferenceIDs == nil && patch.VideoMode == nil && patch.FirstFrameID == nil) {
+		return nil // A plain prompt clears tags. Unrelated edits leave them untouched.
+	}
+	if len(parts) == 0 {
+		return nil
+	}
+	refs, mode, first := node.Data.ReferenceIDs, node.Data.VideoMode, node.Data.FirstFrameID
+	if patch.ReferenceIDs != nil {
+		refs = *patch.ReferenceIDs
+	}
+	if patch.VideoMode != nil {
+		mode = *patch.VideoMode
+	}
+	if patch.FirstFrameID != nil {
+		first = *patch.FirstFrameID
+	}
+	sources := make(map[string]*NodeData, len(refs))
+	for _, id := range refs {
+		sources[id] = nil
+	}
+	for i := range snapshot.Nodes {
+		source := &snapshot.Nodes[i]
+		if _, referenced := sources[source.ID]; referenced {
+			sources[source.ID] = &source.Data
+		}
+	}
+	for i := range parts {
+		part := &parts[i]
+		if part.Type != "reference" {
+			continue
+		}
+		source := sources[part.NodeID]
+		if source == nil || part.NodeID == node.ID || (source.Kind != "image" && source.Kind != "video") ||
+			(part.Kind != "" && part.Kind != source.Kind) || (node.Data.Kind == "image" && source.Kind != "image") ||
+			(node.Data.Kind == "video" && (mode == "text" || (mode == "image" && part.NodeID != first))) {
+			return ErrPromptReferences
+		}
+		if patch.PromptParts != nil {
+			part.Name, part.Kind = source.Name, source.Kind
+		}
+	}
+	if patch.PromptParts == nil {
+		return nil // Only the reference list or video mode changed.
+	}
+	text, ok := promptPartsText(node, parts)
+	if !ok {
+		return ErrInvalid
+	}
+	if patch.Prompt != nil && *patch.Prompt != text {
+		return ErrPromptMismatch
+	}
+	patch.Prompt, patch.PromptParts = &text, &parts
+	return nil
 }
 
 // ConfigureOwnedCanvasNode applies only the specified fields to the current
@@ -73,6 +135,9 @@ func (s *Store) ConfigureOwnedCanvasNode(ctx context.Context, userID, canvasID, 
 	node := snapshot.Nodes[index]
 	if node.Data.Origin == "upload" || (node.Data.Kind != "image" && node.Data.Kind != "video") {
 		return empty, 0, ErrInvalid
+	}
+	if err = patch.resolvePrompt(snapshot, node); err != nil {
+		return empty, 0, err
 	}
 	var document map[string]json.RawMessage
 	var rawNodes []json.RawMessage
@@ -212,7 +277,10 @@ func (s *Store) ConfigureOwnedCanvasNode(ctx context.Context, userID, canvasID, 
 	if err == nil {
 		raw, err = json.Marshal(document)
 	}
-	if err != nil || len(raw) > (2<<20)-256 || json.Unmarshal(raw, &snapshot) != nil || snapshot.Validate() != nil {
+	// Decoding over the previous nodes would retain omitted fields such as
+	// promptParts after switching back to a plain prompt.
+	var updated Snapshot
+	if err != nil || len(raw) > (2<<20)-256 || json.Unmarshal(raw, &updated) != nil || updated.Validate() != nil {
 		return empty, 0, ErrInvalid
 	}
 	err = tx.QueryRow(ctx, `UPDATE canvases SET snapshot=$3,version=version+1,updated_at=now() WHERE id=$1 AND owner_user_id=$2 RETURNING version`, canvasID, userID, raw).Scan(&version)
@@ -222,5 +290,5 @@ func (s *Store) ConfigureOwnedCanvasNode(ctx context.Context, userID, canvasID, 
 	if err = tx.Commit(ctx); err != nil {
 		return empty, 0, err
 	}
-	return snapshot.Nodes[index], version, nil
+	return updated.Nodes[index], version, nil
 }
