@@ -1,0 +1,103 @@
+/* 单独引入工具类，基础样式只应用于组件的数据槽。 */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(".");
+@import "tw-animate-css";
+@import "shadcn-vue/tailwind.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bubu-brand: #bbff59;
+
+  --background: #0d0e0d;
+  --foreground: #f2f0e6;
+  --card: #191b18;
+  --card-foreground: var(--foreground);
+  --popover: #20241e;
+  --popover-foreground: var(--foreground);
+  --primary: var(--bubu-brand);
+  --primary-foreground: #151711;
+  --secondary: #292e26;
+  --secondary-foreground: var(--foreground);
+  --muted: #242823;
+  --muted-foreground: #a5aa9f;
+  --accent: #303a28;
+  --accent-foreground: var(--foreground);
+  --destructive: #ff8e95;
+  --border: #383d34;
+  --input: #525b4c;
+  --ring: var(--primary);
+  --radius: 0.75rem;
+
+  --chart-1: var(--primary);
+  --chart-2: #73ddd1;
+  --chart-3: #aaa4ff;
+  --chart-4: #ffc878;
+  --chart-5: #ff9bb4;
+
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  :where([data-slot]) {
+    margin: 0;
+    padding: 0;
+    border: 0 solid var(--border);
+  }
+
+  :where(button[data-slot], input[data-slot], select[data-slot], textarea[data-slot]) {
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+}

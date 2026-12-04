@@ -16,9 +16,9 @@
 
 * { box-sizing: border-box; }
 html, body, #app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
-button { font: inherit; }
-button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
-button:disabled { cursor: not-allowed; opacity: .35; }
+button:where(:not([data-slot])) { font: inherit; }
+button:where(:not([data-slot])):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+button:where(:not([data-slot])):disabled { cursor: not-allowed; opacity: .35; }
 
 .canvas-page {
   position: relative;

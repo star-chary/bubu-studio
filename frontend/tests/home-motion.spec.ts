@@ -21,12 +21,20 @@ test('首页鼠标方块逐渐消失，切换到提示词时清理且不阻挡�
   await expect(page.getByRole('heading', { name: '提示词', exact: true })).toBeVisible()
 })
 
-test('顶部 MCP 入口可打开并关闭连接面板', async ({ page }) => {
+test('顶部 MCP 入口可打开面板并复制直接生成的接入提示词', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (value: string) => { document.body.dataset.copied = value } } })
+  })
   await page.goto('/')
   await page.getByRole('button', { name: 'MCP 连接' }).click()
   await expect(page.getByRole('dialog', { name: '连接 Bubu 画布' })).toBeVisible()
   await expect(page.getByLabel('接入提示词')).toHaveValue(/promptParts.*@ 标签.*referenceIds/)
+  await expect(page.getByLabel('接入提示词')).toHaveValue(/直接调用 start_generation.*无需先报价或再次确认/)
   await expect(page.locator('.home-cursor-trail')).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: '复制提示词' }).click()
+  await expect(page.getByText('已复制', { exact: true })).toBeVisible()
+  await expect(page.locator('body')).toHaveAttribute('data-copied', await page.getByLabel('接入提示词').inputValue())
   await page.getByRole('button', { name: '关闭 MCP 连接' }).click()
   await expect(page.getByRole('dialog', { name: '连接 Bubu 画布' })).toHaveCount(0)
   await expect(page.locator('.home-cursor-trail')).toBeAttached()

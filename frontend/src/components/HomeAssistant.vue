@@ -263,7 +263,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', closeHistoryOu
   --launcher-base-bottom: 16px;
   --launcher-right: calc(10px + var(--launcher-size) / 2 + env(safe-area-inset-right, 0px));
   --launcher-bottom: calc(var(--launcher-base-bottom) + 3 * var(--launcher-size) + env(safe-area-inset-bottom, 0px));
-  --assistant-accent: #bbff59;
+  --assistant-accent: var(--bubu-brand);
   --assistant-text: #f2f0e6;
   --assistant-muted: #b1b7a8;
   --assistant-panel: #191c17;

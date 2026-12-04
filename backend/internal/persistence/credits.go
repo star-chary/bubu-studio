@@ -341,6 +341,16 @@ func (s *Store) videoQuoteYuan(ctx context.Context, input Input, bindings []Refe
 }
 
 func (s *Store) CreateBilledTask(ctx context.Context, userID, id, kind string, input Input, acceptedPoints int64, version string) (Task, error) {
+	return s.createBilledTask(ctx, userID, id, kind, input, &CreditQuote{Points: acceptedPoints, PriceVersion: version}, nil)
+}
+
+// CreateBilledTaskFromCanvas charges the current server price for a saved MCP
+// snapshot. Older clients can still bind the submission to an explicit quote.
+func (s *Store) CreateBilledTaskFromCanvas(ctx context.Context, userID, id, kind string, input Input, canvasVersion int64, accepted *CreditQuote) (Task, error) {
+	return s.createBilledTask(ctx, userID, id, kind, input, accepted, &canvasVersion)
+}
+
+func (s *Store) createBilledTask(ctx context.Context, userID, id, kind string, input Input, accepted *CreditQuote, canvasVersion *int64) (Task, error) {
 	if !ValidID(id) {
 		return Task{}, ErrInvalid
 	}
@@ -365,7 +375,7 @@ func (s *Store) CreateBilledTask(ctx context.Context, userID, id, kind string, i
 	if err != nil {
 		return Task{}, err
 	}
-	if acceptedPoints != quote.Points || version != quote.PriceVersion {
+	if accepted != nil && *accepted != quote {
 		return Task{}, ErrCreditQuoteChanged
 	}
 	bindings, compiled, err := s.prepareCreditTask(ctx, userID, kind, input)
@@ -380,6 +390,16 @@ func (s *Store) CreateBilledTask(ctx context.Context, userID, id, kind string, i
 		return Task{}, err
 	}
 	defer tx.Rollback(context.Background())
+	if canvasVersion != nil {
+		// Keep the snapshot used for pricing current until the reservation commits.
+		var current int64
+		if err = tx.QueryRow(ctx, `SELECT version FROM canvases WHERE id=$1 AND owner_user_id=$2 FOR SHARE`, input.CanvasID, userID).Scan(&current); err != nil {
+			return Task{}, mapError(err)
+		}
+		if current != *canvasVersion {
+			return Task{}, ErrConflict
+		}
+	}
 	if _, err = tx.Exec(ctx, `INSERT INTO credit_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING`, userID); err != nil {
 		return Task{}, err
 	}

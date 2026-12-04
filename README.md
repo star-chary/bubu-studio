@@ -2,7 +2,7 @@
 
 基于画布的 AI 图片与视频创作网站。通过节点组织素材、编写提示词、连接参考关系，并追踪生成任务与结果。
 
-本仓库统一管理 Vue 画布前端、BuBu-后台管理、Go 后端、数据库迁移、部署模板和项目文档。
+本仓库统一管理 Vue 画布前端、BuBu-后台管理、Go 后端、数据库迁移、部署模板和项目文档。正式入口为 [Bubu Studio](https://studio.kaichi.icu/)。
 
 ## 已实现的功能
 
@@ -12,25 +12,29 @@
 - 图片生成：支持方舟与 APIMart 已开放的图片模型、文生图及模型支持的图片参考；多张图片按独立任务生成。
 - 视频生成：支持方舟与 APIMart 已开放的视频模型，根据模型选择文生、全能参考或图生模式。
 - 提示词引用：通过 `@` 插入素材，引用关系同步为画布连线。
+- 提示词优化：在图片和视频节点中改写已有提示词，保留素材标签。后端通过 APIMart 调用文本模型。
+- 画布 MCP：普通用户完成 OAuth 授权后，AI 应用可读取和创建画布，配置图片和视频节点，用 `@` 标签引用素材，并直接提交生成、查询结果。需要询价时可单独调用报价工具。详见 [画布 MCP](docs/mcp.md)。
 - 持久化任务：排队、并发控制、状态查询和部分中断恢复。
 - 账号与权限：邮箱密码登录／自动注册、私有画布、Session 和 CSRF 校验。
-- 测试积分：新账号自动获赠 200 分，生成前报价、冻结余额、交付后结算及失败处理。
+- 测试积分：新账号自动获赠 200 分。网页手动生成时展示报价，MCP 直接生成时由后端计算当前价格。任务提交时冻结积分，交付后结算，明确失败时退回。
 - BuBu-后台管理：管理员登录、用户搜索与分页、测试积分发放和操作流水；已发布到正式站点 `/admin/`，见 [管理端说明](docs/admin.md)。
 
 当前没有支付或充值功能。新注册账号一次性获得 200 测试积分；既有账号重新登录不会重复获赠，也不会因本次更新自动补发。注册赠分已随 `20261008T042639Z` 发布到正式 HTTPS 站点；功能实现不代表所有模型均已完成真实付费验收，具体范围见 [验证边界](#验证边界)。
 
-2026-10-28 发布 `20261028T062150Z`：图片与视频模型列表去掉供应商标题，APIMart 新任务使用固定积分报价与结算；本次线上交互验收使用模拟业务接口，尚未核对真实供应商账单。范围和限制见 [APIMart 固定积分](docs/apimart-fixed-credits.md) 与 [部署指南](docs/deployment.md)。
+### 首页助手原型
+
+首页悬浮球可以打开聊天面板，体验示例对话、切换会话、选择模型和输入消息。模型选项用于演示，发送的消息仅保存在当前页面内存，刷新页面会恢复示例。画布节点的提示词优化和 MCP 生成有各自的后端接口。
 
 ## 系统流程
 
 ```text
 用户在 Vue 画布上上传素材、编辑提示词、点击生成
   ↓ HTTP /api 请求
-Go / Gin：会话鉴权、归属检查、参数与报价校验
+Go / Gin：会话鉴权、归属检查、参数校验与计费
   ↓
 PostgreSQL：保存画布、素材登记、任务状态、积分账户与流水
   ↓ 后台任务执行器
-火山方舟：图片／视频生成
+火山方舟或 APIMart：图片／视频生成
   ↓
 阿里云 OSS：保存上传素材和生成结果
   ↓
@@ -38,6 +42,8 @@ PostgreSQL：保存画布、素材登记、任务状态、积分账户与流水
 ```
 
 浏览器通过后端访问私有素材和生成服务；Ark、OSS、数据库凭据只由后端读取。正式部署由 Nginx 同源提供前端页面和 API 代理。
+
+AI 应用从同源 `/mcp` 连接并完成普通用户授权，再按画布版本写入节点和参考关系。生成复用同一套任务、积分和素材保存流程。网页已打开的画布需要重新打开后才会看到 MCP 写入。
 
 管理端为独立前端项目，正式入口是现有 HTTPS 域名下的 `/admin/`，无需新增 DNS 记录或证书。页面通过同源 `/api/admin/*` 请求线上 Go 后端，读取和修改线上 PostgreSQL；管理员发放的积分会直接进入该用户的线上账户与流水，画布下次读取余额即可看到。本地开发默认连接本地后端，两套数据不会自动同步。
 
@@ -47,7 +53,7 @@ PostgreSQL：保存画布、素材登记、任务状态、积分账户与流水
 
 | 位置 | 内容 |
 | --- | --- |
-| `frontend/` | Vue 3、TypeScript、Vite、Vue Flow；浏览器测试使用 Playwright |
+| `frontend/` | Vue 3、TypeScript、Vite、Vue Flow，新增组件采用 Tailwind CSS 和 shadcn-vue；浏览器测试使用 Playwright |
 | `admin/` | BuBu-后台管理，独立 Vue / TypeScript / Vite 项目，正式访问路径 `/admin/` |
 | `backend/` | Go 1.26、Gin、pgx；包含 SQL 迁移与后台任务 |
 | `compose.yaml` | 本地 PostgreSQL 16 的 Docker 配置 |
@@ -60,7 +66,7 @@ PostgreSQL：保存画布、素材登记、任务状态、积分账户与流水
 
 ## 本地运行
 
-需要 Node.js 20.19+（20 系列）或 22.12+、npm、Go 1.26+、PostgreSQL 16。上传音视频时还需要 FFmpeg 中的 `ffprobe`。真实生成需要自己的火山方舟访问权限、API Key，以及配置正确的 OSS 存储。
+需要 Node.js 20.19+（20 系列）或 22.12+、npm、Go 1.26+、PostgreSQL 16。上传音视频时还需要 FFmpeg 中的 `ffprobe`。真实生成需要所选供应商的 API Key 和 OSS 配置。
 
 ### 1. 获取代码并准备配置
 
@@ -74,7 +80,9 @@ cd bubu-studio
 | 后端配置 | 用途 |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL 连接；登录与业务接口必需 |
-| `ARK_API_KEY` | 火山方舟 API Key；真实图片／视频生成必需 |
+| `ARK_API_KEY` | 方舟模型访问凭据 |
+| `APIMART_API_KEY` | APIMart 模型及画布提示词优化的访问凭据 |
+| `MCP_PUBLIC_URL` | MCP 对外地址，例如 `https://studio.example.com/mcp`，其来源须在 `APP_ORIGINS` 内 |
 | `OSS_ENABLED` | 配好 OSS 后设为 `true` |
 | `OSS_REGION`、`OSS_BUCKET` | 对象存储地域与桶 |
 | `OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` | 后端 OSS 访问凭据 |
@@ -201,6 +209,7 @@ go build ./...
 - [画布与持久化](docs/persistence.md)
 - [对象存储](docs/object-storage.md)
 - [素材引用与生成](docs/reference-generation.md)
+- [画布 MCP 接入与工具说明](docs/mcp.md)
 - [任务队列](docs/generation-queue.md)
 - [部署指南](docs/deployment.md)
 - [开发过程与历史验证记录](docs/development-notes.md)

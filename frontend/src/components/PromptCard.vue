@@ -107,10 +107,10 @@ h3 { margin: 0 0 10px; color: #f1f0e6; font-size: 18px; font-weight: 600; overfl
 .prompt-text.expanded { display: block; }
 .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 36px; margin-top: 16px; }
 .expand { padding: 5px 0; border: 0; background: none; color: #c1c8b8; cursor: pointer; font-size: 12px; }
-.expand:hover { color: #bbff59; }
+.expand:hover { color: var(--bubu-brand); }
 .copy-status { min-width: 0; margin-left: auto; color: #b5c4ab; font-size: 12px; overflow-wrap: anywhere; }
 .copy { display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; border: 1px solid #50574a; border-radius: 999px; background: #252a21; color: #edf1e8; font-size: 12px; cursor: pointer; white-space: nowrap; transition: background 180ms ease, border-color 180ms ease, color 180ms ease; }
-.copy:hover { border-color: #bbff59; background: #bbff59; color: #141710; }.copy svg { width: 15px; height: 15px; }
+.copy:hover { border-color: var(--bubu-brand); background: var(--bubu-brand); color: #141710; }.copy svg { width: 15px; height: 15px; }
 .image-dialog { position: fixed; width: min(1200px, 95vw); height: min(860px, 90dvh); padding: 54px 22px 66px; border: 1px solid #485041; border-radius: 16px; background: #1a1d18; color: #eee; }
 .image-dialog::backdrop { background: #000c; }
 .image-dialog > img { width: 100%; height: 100%; object-fit: contain; }

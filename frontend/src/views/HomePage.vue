@@ -173,7 +173,7 @@ watch(() => props.authenticated, (value) => { if (value) void load(); else canva
 .heading-sparkle { margin-bottom: 14px; background: linear-gradient(140deg, #ffb36e, #f4a2cb); background-clip: text; color: transparent; font-size: 36px; line-height: 1; }
 .library-heading h1 { margin: 0 0 14px; font-size: clamp(44px, 5vw, 80px); font-weight: 700; letter-spacing: -.05em; line-height: 1.16; white-space: nowrap; }
 .library-heading p, .create-dialog p { margin: 0; color: #a5a69d; font-size: 15px; line-height: 1.7; }
-.create-canvas-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 210px; min-height: 64px; margin-top: 34px; padding: 14px 29px; border: 1px solid #bbff59; border-radius: 999px; background: #bbff59; color: #151711; font-size: 18px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background 160ms ease, transform 160ms ease; }
+.create-canvas-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 210px; min-height: 64px; margin-top: 34px; padding: 14px 29px; border: 1px solid var(--bubu-brand); border-radius: 999px; background: var(--bubu-brand); color: #151711; font-size: 18px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background 160ms ease, transform 160ms ease; }
 .create-canvas-button > span { font-size: 23px; font-weight: 400; line-height: 1; }
 .create-canvas-button:hover:not(:disabled) { background: #cdff85; transform: translateY(-2px); }
 .create-canvas-button:disabled { opacity: .5; cursor: not-allowed; }
@@ -188,10 +188,10 @@ watch(() => props.authenticated, (value) => { if (value) void load(); else canva
 .library-scroll { flex: 1; min-height: 0; padding-right: 18px; overflow-y: auto; overscroll-behavior-y: contain; }
 .library-scroll::-webkit-scrollbar { width: 6px; }
 .library-scroll::-webkit-scrollbar-track { margin-block: 4px; background: transparent; }
-.library-scroll::-webkit-scrollbar-thumb { border-radius: 999px; background: #bbff59; }
+.library-scroll::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--bubu-brand); }
 .library-scroll::-webkit-scrollbar-button { display: none; }
 @supports not selector(::-webkit-scrollbar) {
-  .library-scroll { scrollbar-color: #bbff59 transparent; scrollbar-width: thin; }
+  .library-scroll { scrollbar-color: var(--bubu-brand) transparent; scrollbar-width: thin; }
 }
 .canvas-list { display: grid; gap: 18px; }
 .canvas-card { display: flex; align-items: center; min-width: 0; gap: clamp(18px, 2vw, 30px); padding: 13px; border: 1px solid #373a34; border-radius: 20px; color: inherit; text-decoration: none; transition: border-color 160ms ease, background 160ms ease; }
@@ -210,7 +210,7 @@ watch(() => props.authenticated, (value) => { if (value) void load(); else canva
 .canvas-card-arrow { padding: 0 13px; color: #aaa99f; font-size: 19px; }
 .create-canvas-button:focus-visible, .refresh-button:focus-visible, .canvas-card:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #f1efe5; outline-offset: 4px; }
 .primary-button, .secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 10px 18px; border-radius: 9px; font-size: 13px; white-space: nowrap; cursor: pointer; }
-.primary-button { border: 1px solid #bbff59; background: #bbff59; color: #151711; font-weight: 600; }
+.primary-button { border: 1px solid var(--bubu-brand); background: var(--bubu-brand); color: #151711; font-weight: 600; }
 .primary-button:hover:not(:disabled) { background: #cdff85; }
 .secondary-button { border: 1px solid #50534a; background: #272923; color: #e8e8e2; }
 .secondary-button:hover:not(:disabled) { background: #34372f; }

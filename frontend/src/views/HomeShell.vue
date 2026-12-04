@@ -57,7 +57,7 @@ onBeforeUnmount(() => window.removeEventListener('popstate', onPopState))
 .public-nav { display: flex; align-self: stretch; align-items: stretch; gap: clamp(22px, 3.5vw, 56px); }
 .public-nav a, .public-nav button { position: relative; display: inline-flex; align-items: center; padding: 0 2px; border: 0; background: transparent; color: #a7a79f; font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer; transition: color 160ms ease; }
 .public-nav a:hover, .public-nav button:hover, .public-nav a[aria-current="page"] { color: #f5f3e9; }
-.public-nav a[aria-current="page"]::after { position: absolute; right: 0; bottom: 0; left: 0; height: 3px; background: #bbff59; content: ''; }
+.public-nav a[aria-current="page"]::after { position: absolute; right: 0; bottom: 0; left: 0; height: 3px; background: var(--bubu-brand); content: ''; }
 .public-account { min-width: 0; margin-left: auto; }
 .public-header :deep(.account-control > button) { padding: 9px 13px; border-color: #595b54; border-radius: 999px; background: transparent; color: #f1efe5; }
 .public-header :deep(.account-control > button:hover:not(:disabled)) { border-color: #a8aa9f; background: #22241f; }

@@ -79,10 +79,10 @@ type startGenerationInput struct {
 	CanvasID      string `json:"canvasId"`
 	NodeID        string `json:"nodeId"`
 	TaskID        string `json:"taskId"`
-	CanvasVersion *int64 `json:"canvasVersion"`
-	Points        *int64 `json:"points"`
-	PriceVersion  string `json:"priceVersion"`
-	QuoteHash     string `json:"quoteHash"`
+	CanvasVersion *int64 `json:"canvasVersion,omitempty"`
+	Points        *int64 `json:"points,omitempty"`
+	PriceVersion  string `json:"priceVersion,omitempty"`
+	QuoteHash     string `json:"quoteHash,omitempty"`
 }
 
 type getGenerationTaskInput struct {
@@ -140,8 +140,27 @@ func registerMCPGenerationTools(server *mcp.Server, g *mcpGateway) {
 		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"canvasId", "nodeId", "expectedVersion", "patch"}, "properties": map[string]any{"canvasId": id("画布 ID"), "nodeId": id("目标节点 ID"), "expectedVersion": map[string]any{"type": "integer", "minimum": 0}, "patch": patchSchema}},
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false},
 	}, g.configureCanvasNode)
-	mcp.AddTool(server, &mcp.Tool{Name: "quote_generation", Title: "查询生成报价", Description: "依据已保存节点及参考素材获取本次生成积分和账户余额，不提交任务。每次图片任务生成一张。提交时必须原样使用本次返回的版本、报价和 quoteHash；节点或报价变化后请重新报价。", InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"canvasId", "nodeId"}, "properties": map[string]any{"canvasId": id("画布 ID"), "nodeId": id("节点 ID")}}, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, g.quoteGeneration)
-	mcp.AddTool(server, &mcp.Tool{Name: "start_generation", Title: "提交生成任务", Description: "提交已报价的图片或视频任务，会冻结并可能消耗用户积分。只在用户要求生成且接受报价后调用；taskId 应由客户端预先生成，重试同一任务必须复用同一 ID 和报价。结果不确定时先查询任务，切勿创建新任务自动重试。", InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"canvasId", "nodeId", "taskId", "canvasVersion", "points", "priceVersion", "quoteHash"}, "properties": map[string]any{"canvasId": id("画布 ID"), "nodeId": id("节点 ID"), "taskId": id("客户端预先生成的任务 UUID"), "canvasVersion": map[string]any{"type": "integer", "minimum": 0}, "points": map[string]any{"type": "integer", "minimum": 1}, "priceVersion": map[string]any{"type": "string", "minLength": 1, "maxLength": 200}, "quoteHash": map[string]any{"type": "string", "minLength": 64, "maxLength": 64}}}, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, IdempotentHint: true}}, g.startGeneration)
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "quote_generation", Title: "查询生成报价",
+		Description: "可选。仅在用户需要了解费用时查询已保存节点的生成积分和账户余额，不提交任务、不冻结积分。直接生成无需调用此工具。",
+		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"canvasId", "nodeId"}, "properties": map[string]any{"canvasId": id("画布 ID"), "nodeId": id("节点 ID")}},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	}, g.quoteGeneration)
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "start_generation", Title: "提交生成任务",
+		Description: "用户明确要求生成图片或视频时，直接提交已保存的节点，无需先报价或再次确认积分。每次生成一张图片或一段视频，按当前价格冻结并可能消耗积分。重试须复用原 taskId，结果不明时先查询原任务，切勿换 ID 自动重试。",
+		InputSchema: map[string]any{
+			"type": "object", "additionalProperties": false, "required": []string{"canvasId", "nodeId", "taskId"},
+			"properties": map[string]any{
+				"canvasId": id("画布 ID"), "nodeId": id("节点 ID"), "taskId": id("客户端预先生成的任务 UUID"),
+				"canvasVersion": map[string]any{"type": "integer", "minimum": 0, "description": "可选，传入时仅在该画布版本上生成。省略时使用最新已保存版本。"},
+				"points":        map[string]any{"type": "integer", "minimum": 1, "description": "仅兼容指定报价，直接生成时省略。"},
+				"priceVersion":  map[string]any{"type": "string", "minLength": 1, "maxLength": 200, "description": "仅兼容指定报价，直接生成时省略。"},
+				"quoteHash":     map[string]any{"type": "string", "minLength": 64, "maxLength": 64, "description": "仅指定报价时与 canvasVersion、points、priceVersion 一起传入。"},
+			},
+		},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, IdempotentHint: true},
+	}, g.startGeneration)
 	mcp.AddTool(server, &mcp.Tool{Name: "get_generation_task", Title: "查询生成任务", Description: "查询用户自己画布的生成任务状态、积分状态和保存结果；返回画布链接，不返回私有对象或供应商地址。", InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"taskId"}, "properties": map[string]any{"taskId": id("任务 ID")}}, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, g.getGenerationTask)
 }
 
@@ -303,15 +322,24 @@ func (g *mcpGateway) startGeneration(ctx context.Context, request *mcp.CallToolR
 	if err != nil {
 		return nil, output, err
 	}
-	if !persistence.ValidID(input.CanvasID) || !persistence.ValidID(input.NodeID) || !persistence.ValidID(input.TaskID) || input.CanvasVersion == nil || *input.CanvasVersion < 0 || input.Points == nil || *input.Points < 1 || len(input.PriceVersion) == 0 || len(input.PriceVersion) > 200 || len(input.QuoteHash) != 64 {
-		return nil, output, errors.New("任务、画布或报价参数无效")
+	if !persistence.ValidID(input.CanvasID) || !persistence.ValidID(input.NodeID) || !persistence.ValidID(input.TaskID) || (input.CanvasVersion != nil && *input.CanvasVersion < 0) {
+		return nil, output, errors.New("任务、画布或节点参数无效")
 	}
-	quote := persistence.CreditQuote{Points: *input.Points, PriceVersion: input.PriceVersion}
+	var quote *persistence.CreditQuote
+	if input.Points != nil || input.PriceVersion != "" || input.QuoteHash != "" {
+		if input.CanvasVersion == nil || input.Points == nil || *input.Points < 1 || input.PriceVersion == "" || len(input.PriceVersion) > 200 || len(input.QuoteHash) != 64 {
+			return nil, output, errors.New("指定报价时需完整提供 canvasVersion、points、priceVersion 和 quoteHash")
+		}
+		quote = &persistence.CreditQuote{Points: *input.Points, PriceVersion: input.PriceVersion}
+	}
 	if existing, lookup := g.db.Task(ctx, input.TaskID); lookup == nil {
 		if err = g.db.RequireTaskOwner(ctx, input.TaskID, userID); err != nil {
 			return nil, output, g.generationFailure("start_generation", userID, err)
 		}
-		if existing.Input.CanvasID != input.CanvasID || existing.Input.NodeID != input.NodeID || existing.CreditPoints != quote.Points || existing.CreditPriceVersion != quote.PriceVersion || generationQuoteHash(userID, *input.CanvasVersion, existing.Kind, existing.Input, quote) != input.QuoteHash {
+		if existing.Input.CanvasID != input.CanvasID || existing.Input.NodeID != input.NodeID {
+			return nil, output, errors.New("任务 ID 已用于其他请求")
+		}
+		if quote != nil && (existing.CreditPoints != quote.Points || existing.CreditPriceVersion != quote.PriceVersion || generationQuoteHash(userID, *input.CanvasVersion, existing.Kind, existing.Input, *quote) != input.QuoteHash) {
 			return nil, output, errors.New("任务 ID 已用于其他请求")
 		}
 		return nil, g.generationTask(existing), nil
@@ -322,8 +350,11 @@ func (g *mcpGateway) startGeneration(ctx context.Context, request *mcp.CallToolR
 	if err != nil {
 		return nil, output, g.generationFailure("start_generation", userID, err)
 	}
-	if version != *input.CanvasVersion || generationQuoteHash(userID, version, kind, taskInput, quote) != input.QuoteHash {
+	if quote != nil && (version != *input.CanvasVersion || generationQuoteHash(userID, version, kind, taskInput, *quote) != input.QuoteHash) {
 		return nil, output, errors.New("节点或画布已变化，请重新报价")
+	}
+	if input.CanvasVersion != nil && version != *input.CanvasVersion {
+		return nil, output, g.generationFailure("start_generation", userID, persistence.ErrConflict)
 	}
 	if g.assets == nil {
 		return nil, output, errors.New("素材保存服务未启用，不能提交生成")
@@ -333,7 +364,7 @@ func (g *mcpGateway) startGeneration(ctx context.Context, request *mcp.CallToolR
 			return nil, output, errors.New("视频保存服务未启用，不能提交生成")
 		}
 	}
-	task, err := g.db.CreateBilledTask(ctx, userID, input.TaskID, kind, taskInput, quote.Points, quote.PriceVersion)
+	task, err := g.db.CreateBilledTaskFromCanvas(ctx, userID, input.TaskID, kind, taskInput, version, quote)
 	if err != nil {
 		return nil, output, g.generationFailure("start_generation", userID, err)
 	}

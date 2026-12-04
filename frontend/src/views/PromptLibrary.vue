@@ -62,10 +62,10 @@ onBeforeUnmount(() => { request++; controller?.abort() })
 <style scoped>
 .prompt-page { width: 100%; height: 100%; overflow-y: auto; background: #0d0e0d; color: #f4f2e8; }
 .prompt-page::-webkit-scrollbar { width: 6px; }
-.prompt-page::-webkit-scrollbar-thumb { border-radius: 999px; background: #bbff59; }
+.prompt-page::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--bubu-brand); }
 .prompt-page::-webkit-scrollbar-track { background: transparent; }
 .prompt-page::-webkit-scrollbar-button { display: none; }
-@supports not selector(::-webkit-scrollbar) { .prompt-page { scrollbar-color: #bbff59 transparent; scrollbar-width: thin; } }
+@supports not selector(::-webkit-scrollbar) { .prompt-page { scrollbar-color: var(--bubu-brand) transparent; scrollbar-width: thin; } }
 .prompt-content { max-width: 1530px; margin: 0 auto; padding: clamp(48px, 5vw, 72px) clamp(24px, 4vw, 64px) 80px; }
 .prompt-masthead { display: flex; align-items: flex-end; justify-content: space-between; gap: 36px; }
 .page-title { min-width: 0; }
@@ -77,7 +77,7 @@ onBeforeUnmount(() => { request++; controller?.abort() })
 .search svg { width: 19px; height: 19px; flex: none; color: #a1a79a; }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #f4f2e8; font: inherit; font-size: 14px; }
 .search input::placeholder { color: #92988d; }
-.search button { min-height: 38px; padding: 8px 19px; border: 0; border-radius: 999px; background: #bbff59; color: #141710; font-size: 13px; font-weight: 600; cursor: pointer; }
+.search button { min-height: 38px; padding: 8px 19px; border: 0; border-radius: 999px; background: var(--bubu-brand); color: #141710; font-size: 13px; font-weight: 600; cursor: pointer; }
 .search button:hover:not(:disabled) { background: #ceff87; }
 .load-more, .state button { padding: 10px 18px; border: 1px solid #4b5045; border-radius: 999px; background: #20231d; color: #eceee5; font-size: 13px; cursor: pointer; }
 .load-more:hover:not(:disabled), .state button:hover { border-color: #8a9b7c; background: #292e24; }
@@ -89,7 +89,7 @@ onBeforeUnmount(() => { request++; controller?.abort() })
 .state p { margin: 0 0 16px; }
 .state p:last-child { margin-bottom: 0; }
 .load-more { display: block; margin: 32px auto 0; }
-.search button:focus-visible, .load-more:focus-visible, .state button:focus-visible { outline: 2px solid #bbff59; outline-offset: 3px; }
+.search button:focus-visible, .load-more:focus-visible, .state button:focus-visible { outline: 2px solid var(--bubu-brand); outline-offset: 3px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 @media (max-width: 900px) { .prompt-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) {

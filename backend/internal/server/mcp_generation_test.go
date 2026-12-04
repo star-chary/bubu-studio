@@ -29,7 +29,7 @@ func expectMCPFailure(t *testing.T, session *mcp.ClientSession, name string, arg
 	t.Helper()
 	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
 	if err != nil {
-		return // A schema rejection is also a valid rejection.
+		t.Fatalf("%s failed before checking the expected error %q: %v", name, message, err)
 	}
 	data, _ := json.Marshal(result)
 	if !result.IsError || (message != "" && !strings.Contains(string(data), message)) {
@@ -126,6 +126,8 @@ func TestMCPGenerationToolsQueueWithoutCallingProviders(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectMCPFailure(t, session, "get_generation_task", map[string]any{"taskId": otherTaskID}, "不属于当前用户")
+	expectMCPFailure(t, session, "start_generation", map[string]any{"canvasId": otherID, "nodeId": otherNode, "taskId": identity.ID()}, "不属于当前用户")
+	expectMCPFailure(t, session, "start_generation", map[string]any{"canvasId": otherID, "nodeId": otherNode, "taskId": otherTaskID}, "不属于当前用户")
 	asset := &storage.Asset{Key: "private-result-key", URL: "https://fixture.invalid/private-asset", Kind: storage.Image, Source: storage.Generated, ContentType: "image/png", Bytes: 123, Scope: storage.Scope{CanvasID: canvasID, NodeID: nodeID}}
 	fakeResult := persistence.Result{ImageResult: ark.ImageResult{URL: "https://fixture.invalid/provider-result", Model: "seedream-5-0-lite"}, Asset: asset}
 	if _, err := f.db.Pool.Exec(ctx, `UPDATE generation_tasks SET status='succeeded',credit_status='settled',result=$2 WHERE id=$1`, taskID, fakeResult); err != nil {
@@ -137,7 +139,53 @@ func TestMCPGenerationToolsQueueWithoutCallingProviders(t *testing.T) {
 	}
 }
 
-func TestMCPVideoQuoteUsesSavedReferenceAndQueuesOnly(t *testing.T) {
+func TestMCPDirectImageSubmission(t *testing.T) {
+	f := setupMCP(t)
+	ctx := context.Background()
+	userID := f.user.session.User.ID
+	canvasID, nodeID, taskID := identity.ID(), identity.ID(), identity.ID()
+	if err := f.db.CreateCanvas(ctx, canvasID, "直接生成", userID); err != nil {
+		t.Fatal(err)
+	}
+	session := f.sdkClient(t, f.token(t))
+	created, _ := callMCPResult[createCanvasNodeOutput](t, session, "create_canvas_node", map[string]any{"canvasId": canvasID, "nodeId": nodeID, "kind": "image"})
+	configured, _ := callMCPResult[configureCanvasNodeOutput](t, session, "configure_canvas_node", map[string]any{
+		"canvasId": canvasID, "nodeId": nodeID, "expectedVersion": created.Version,
+		"patch": map[string]any{"prompt": "海边的小狗", "model": map[string]any{"provider": "ark", "modelId": ark.DefaultImageModel}},
+	})
+	args := map[string]any{"canvasId": canvasID, "nodeId": nodeID, "taskId": taskID}
+	args["points"] = 1
+	expectMCPFailure(t, session, "start_generation", args, "完整提供")
+	delete(args, "points")
+	args["canvasVersion"] = created.Version
+	expectMCPFailure(t, session, "start_generation", args, "冲突")
+	delete(args, "canvasVersion")
+	if _, err := f.db.Pool.Exec(ctx, `UPDATE credit_accounts SET available=0 WHERE user_id=$1`, userID); err != nil {
+		t.Fatal(err)
+	}
+	expectMCPFailure(t, session, "start_generation", args, "积分不足")
+	if err := f.db.GrantCredits(ctx, userID, 20, "direct-image"); err != nil {
+		t.Fatal(err)
+	}
+	task, _ := callMCPResult[generationTaskOutput](t, session, "start_generation", args)
+	if task.TaskID != taskID || task.Status != "queued" || task.Kind != "image" || task.CreditStatus != "reserved" || task.CreditPoints != 6 {
+		t.Fatalf("unexpected direct image submission: %+v", task)
+	}
+	secondID := identity.ID()
+	callMCPResult[createCanvasNodeOutput](t, session, "create_canvas_node", map[string]any{"canvasId": canvasID, "nodeId": secondID, "kind": "image"})
+	retry, _ := callMCPResult[generationTaskOutput](t, session, "start_generation", args)
+	account, err := f.db.Credits(ctx, userID)
+	if err != nil || retry.TaskID != taskID || account != (persistence.CreditAccount{Available: 14, Reserved: 6}) {
+		t.Fatalf("direct retry should reserve once: %+v %+v %v", retry, account, err)
+	}
+	expectMCPFailure(t, session, "start_generation", map[string]any{"canvasId": canvasID, "nodeId": secondID, "taskId": taskID}, "任务 ID 已用于其他请求")
+	stored, err := f.db.Task(ctx, taskID)
+	if err != nil || stored.Input.Prompt != configured.Node.Data.Prompt || stored.CreditPriceVersion != persistence.CreditPriceVersion {
+		t.Fatalf("wrong saved prompt or price: %+v %v", stored, err)
+	}
+}
+
+func TestMCPDirectVideoUsesSavedReferenceAndQueuesOnly(t *testing.T) {
 	f := setupMCP(t)
 	ctx := context.Background()
 	canvasID, sourceID, videoID := identity.ID(), identity.ID(), identity.ID()
@@ -155,20 +203,21 @@ func TestMCPVideoQuoteUsesSavedReferenceAndQueuesOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	configured, _ := callMCPResult[configureCanvasNodeOutput](t, session, "configure_canvas_node", map[string]any{"canvasId": canvasID, "nodeId": videoID, "expectedVersion": video.Version, "patch": map[string]any{"prompt": "让小猫挥手", "model": map[string]any{"provider": "apimart", "modelId": "seedance-2.5", "parameters": map[string]any{"resolution": "480p", "duration": 5, "generate_audio": true}}, "videoMode": "image", "referenceIds": []string{sourceID}, "firstFrameId": sourceID}})
-	quote, _ := callMCPResult[quoteGenerationOutput](t, session, "quote_generation", map[string]any{"canvasId": canvasID, "nodeId": videoID})
-	if quote.Kind != "video" || quote.CanvasVersion != configured.Version || quote.Points < 1 {
-		t.Fatalf("invalid video quote: %+v", quote)
-	}
 	taskID := identity.ID()
-	task, _ := callMCPResult[generationTaskOutput](t, session, "start_generation", map[string]any{"canvasId": canvasID, "nodeId": videoID, "taskId": taskID, "canvasVersion": quote.CanvasVersion, "points": quote.Points, "priceVersion": quote.PriceVersion, "quoteHash": quote.QuoteHash})
-	if task.Kind != "video" || task.Status != "queued" {
+	args := map[string]any{"canvasId": canvasID, "nodeId": videoID, "taskId": taskID}
+	task, _ := callMCPResult[generationTaskOutput](t, session, "start_generation", args)
+	if task.Kind != "video" || task.Status != "queued" || task.CreditStatus != "reserved" || task.CreditPoints < 1 {
 		t.Fatalf("unexpected video task: %+v", task)
 	}
 	stored, err := f.db.Task(ctx, taskID)
 	if err != nil || len(stored.Input.References) != 1 || stored.Input.References[0].NodeID != sourceID || stored.Input.References[0].AssetKey != asset.Key || stored.Input.References[0].Role != "first_frame" {
 		t.Fatalf("saved reference was not bound: %+v %v", stored, err)
 	}
-	retried, _ := callMCPResult[generationTaskOutput](t, session, "start_generation", map[string]any{"canvasId": canvasID, "nodeId": videoID, "taskId": taskID, "canvasVersion": quote.CanvasVersion, "points": quote.Points, "priceVersion": quote.PriceVersion, "quoteHash": quote.QuoteHash})
+	quote, _ := callMCPResult[quoteGenerationOutput](t, session, "quote_generation", map[string]any{"canvasId": canvasID, "nodeId": videoID})
+	if quote.Kind != "video" || quote.CanvasVersion != configured.Version || quote.Points != task.CreditPoints {
+		t.Fatalf("optional quote disagrees with video reservation: %+v", quote)
+	}
+	retried, _ := callMCPResult[generationTaskOutput](t, session, "start_generation", args)
 	if retried.TaskID != taskID || retried.Status != "queued" {
 		t.Fatal("video task retry did not return the original task")
 	}

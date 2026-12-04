@@ -74,6 +74,24 @@ func TestCreditsGrantReserveSettleAndRelease(t *testing.T) {
 	}
 }
 
+func TestBilledTaskFromCanvasChecksVersionBeforeReservation(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	if err := db.GrantCredits(ctx, testUserID, 20, "canvas-version"); err != nil {
+		t.Fatal(err)
+	}
+	const id = "31313131-3131-4131-8131-313131313131"
+	if _, err := db.CreateBilledTaskFromCanvas(ctx, testUserID, id, "image", input(), 0, nil); !errors.Is(err, ErrConflict) {
+		t.Fatalf("stale snapshot should be rejected: %v", err)
+	}
+	if _, err := db.Task(ctx, id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("stale snapshot created a task: %v", err)
+	}
+	if balance, err := db.Credits(ctx, testUserID); err != nil || balance != (CreditAccount{Available: 20}) {
+		t.Fatalf("stale snapshot changed balance: %+v %v", balance, err)
+	}
+}
+
 func TestCreditsConcurrentReservationsCannotOverdraw(t *testing.T) {
 	db := testDB(t)
 	ctx := context.Background()

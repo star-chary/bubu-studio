@@ -5,7 +5,7 @@ main.canvas-page {
   --color-border: #383d34;
   --color-text: #f2f0e6;
   --color-muted: #a5aa9f;
-  --color-accent: #bbff59;
+  --color-accent: var(--bubu-brand);
   background: var(--color-canvas);
   color: var(--color-text);
 }
@@ -30,7 +30,7 @@ main.canvas-page .header-divider { flex: none; background: #3a3e36; }
 main.canvas-page .canvas-header h1 { flex: 1; min-width: 0; color: #e7e8df; font-size: 14px; }
 main.canvas-page .canvas-header .save-controls { position: static; display: flex; flex: none; align-items: center; gap: 10px; margin-left: auto; color: #b7bcb0; pointer-events: auto; white-space: nowrap; }
 main.canvas-page .save-status { display: inline-flex; align-items: center; gap: 6px; }
-main.canvas-page .save-status.is-saved::before { display: grid; width: 15px; height: 15px; place-items: center; border: 1px solid #bbff59; border-radius: 50%; color: #bbff59; content: '✓'; font-size: 10px; line-height: 1; }
+main.canvas-page .save-status.is-saved::before { display: grid; width: 15px; height: 15px; place-items: center; border: 1px solid var(--color-accent); border-radius: 50%; color: var(--color-accent); content: '✓'; font-size: 10px; line-height: 1; }
 main.canvas-page .save-controls > button { padding: 8px 12px; border: 1px solid #41463d; border-radius: 10px; background: #20231e; color: #eceee4; }
 main.canvas-page .save-controls > button:hover:not(:disabled) { border-color: #77856d; background: #2b3028; }
 main.canvas-page .canvas-header .account-control { flex: none; gap: 9px; margin-left: 0; }
@@ -40,15 +40,15 @@ main.canvas-page .canvas-header .account-control > .credit-pill { border-color: 
 
 /* 节点保留原有尺寸、连接点与预览布局，只改变表面和选中状态。 */
 main.canvas-page .vue-flow .media-node { border-radius: 12px; background: #171a16; box-shadow: 0 0 0 1px #393e35; }
-main.canvas-page .vue-flow .media-node.is-selected { box-shadow: 0 0 0 1.5px #bbff59; }
+main.canvas-page .vue-flow .media-node.is-selected { box-shadow: 0 0 0 1.5px var(--color-accent); }
 main.canvas-page .vue-flow .media-node-header { padding: 0 9px; color: #e2e5d9; font-weight: 500; }
 main.canvas-page .vue-flow .media-node-preview { border: 6px solid #171a16; border-top: 0; border-radius: 0 0 12px 12px; background: #242721; }
 main.canvas-page .vue-flow .media-node.is-selected .media-node-preview { border-color: #171a16; }
 main.canvas-page .vue-flow .media-placeholder svg { fill: #72796d; }
-main.canvas-page .vue-flow .reference-handle { border-color: #10120f; background: #bbff59; }
+main.canvas-page .vue-flow .reference-handle { border-color: #10120f; background: var(--color-accent); }
 main.canvas-page .vue-flow .media-node.reference-target,
 main.canvas-page .vue-flow .media-node.reference-chosen,
-main.canvas-page .vue-flow .media-node.reference-available:hover { box-shadow: 0 0 0 1.5px #bbff59; }
+main.canvas-page .vue-flow .media-node.reference-available:hover { box-shadow: 0 0 0 1.5px var(--color-accent); }
 main.canvas-page .vue-flow .media-node.reference-target .media-node-preview,
 main.canvas-page .vue-flow .media-node.reference-chosen .media-node-preview,
 main.canvas-page .vue-flow .media-node.reference-available:hover .media-node-preview { border-color: #171a16; box-shadow: none; }
@@ -84,7 +84,7 @@ main.canvas-page .node-prompt-panel .parameter-trigger.is-open,
 main.canvas-page .node-prompt-panel .model-trigger:hover,
 main.canvas-page .node-prompt-panel .model-trigger.is-open { background: #30372b; }
 main.canvas-page .node-prompt-panel button.generate-button { width: 36px; height: 36px; border-radius: 50%; }
-main.canvas-page .node-prompt-panel button.generate-button:not(:disabled) { background: #bbff59; color: #151711; }
+main.canvas-page .node-prompt-panel button.generate-button:not(:disabled) { background: var(--color-accent); color: #151711; }
 main.canvas-page .node-prompt-panel button.generate-button:hover:not(:disabled) { background: #ceff87; }
 main.canvas-page .node-prompt-panel button.generate-button:disabled { background: #4a5144; color: #a2ac9a; }
 main.canvas-page .node-prompt-panel .generate-button svg { transform: rotate(90deg); }
@@ -95,10 +95,10 @@ main.canvas-page .node-prompt-panel .model-menu,
 main.canvas-page .node-prompt-panel .mention-menu,
 main.canvas-page .node-prompt-panel .credit-cost-popover { border-color: #454c40; background: #20241e; color: #ecefe5; box-shadow: 0 12px 36px #0008; }
 main.canvas-page .node-prompt-panel .choice.is-selected { border-color: #b9ef8a; background: #35432d; color: #f4f7ef; }
-main.canvas-page .node-prompt-panel .parameter-switch:checked { background: #bbff59; }
-main.canvas-page .node-prompt-panel .audio-option input { accent-color: #bbff59; }
-main.canvas-page .node-prompt-panel .duration-slider { background: linear-gradient(to right, #bbff59 var(--duration-progress), #484e44 var(--duration-progress)); }
-main.canvas-page .node-prompt-panel .parameter-slider { background: linear-gradient(to right, #bbff59 var(--parameter-progress), #484e44 var(--parameter-progress)); }
+main.canvas-page .node-prompt-panel .parameter-switch:checked { background: var(--color-accent); }
+main.canvas-page .node-prompt-panel .audio-option input { accent-color: var(--color-accent); }
+main.canvas-page .node-prompt-panel .duration-slider { background: linear-gradient(to right, var(--color-accent) var(--duration-progress), #484e44 var(--duration-progress)); }
+main.canvas-page .node-prompt-panel .parameter-slider { background: linear-gradient(to right, var(--color-accent) var(--parameter-progress), #484e44 var(--parameter-progress)); }
 
 /* 画布工具及临时浮层沿用同一组材质。 */
 main.canvas-page .canvas-toolbar { border-color: #42483d; border-radius: 14px; background: #191c18; box-shadow: 0 8px 24px #0006; }
@@ -106,7 +106,7 @@ main.canvas-page .canvas-toolbar button:hover:not(:disabled) { background: #3037
 main.canvas-page .canvas-toolbar button:active:not(:disabled) { background: #3c4934; }
 main.canvas-page .zoom-value { font-family: inherit; color: #eeefe7; }
 main.canvas-page .gesture-hint { color: #a2aa9c; }
-main.canvas-page .frame-cross { stroke: #bbff59; }
+main.canvas-page .frame-cross { stroke: var(--color-accent); }
 main.canvas-page .node-media-toolbar,
 main.canvas-page .canvas-context-menu,
 main.canvas-page .task-history { border-color: #42493e; background: #20241e; color: #ecf0e7; }
