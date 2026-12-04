@@ -133,13 +133,7 @@ func (s *OAuthStore) get(ctx context.Context, secret, kind string) (oauth2.Token
 	if !identity.ValidToken(secret) {
 		return nil, nil
 	}
-	var raw []byte
-	err := s.queries(ctx).QueryRow(ctx, `SELECT t.metadata FROM mcp_oauth_tokens t
-		JOIN users u ON u.id=t.user_id JOIN mcp_oauth_clients c ON c.id=t.client_id
-		LEFT JOIN mcp_oauth_grants g ON g.id=t.grant_id
-		WHERE t.token_hash=$1 AND t.kind=$2 AND t.revoked_at IS NULL AND t.expires_at>now()
-		AND c.expires_at>now() AND u.status='active'
-		AND (t.grant_id IS NULL OR (g.revoked_at IS NULL AND g.expires_at>now()))`, identity.TokenHash(secret), kind).Scan(&raw)
+	raw, err := s.activeTokenMetadata(ctx, identity.TokenHash(secret), kind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -156,6 +150,27 @@ func (s *OAuthStore) get(ctx context.Context, secret, kind string) (oauth2.Token
 		info.SetAccess(secret)
 	}
 	return info, nil
+}
+
+func (s *OAuthStore) activeTokenMetadata(ctx context.Context, hash, kind string) ([]byte, error) {
+	var raw []byte
+	err := s.queries(ctx).QueryRow(ctx, `SELECT t.metadata FROM mcp_oauth_tokens t
+		JOIN users u ON u.id=t.user_id JOIN mcp_oauth_clients c ON c.id=t.client_id
+		LEFT JOIN mcp_oauth_grants g ON g.id=t.grant_id
+		WHERE t.token_hash=$1 AND t.kind=$2 AND t.revoked_at IS NULL AND t.expires_at>now()
+		AND c.expires_at>now() AND u.status='active'
+		AND (t.grant_id IS NULL OR (g.revoked_at IS NULL AND g.expires_at>now()))`, hash, kind).Scan(&raw)
+	return raw, err
+}
+
+// AccessHashActive rechecks an upload ticket's parent OAuth authorization
+// without retaining the original bearer token.
+func (s *OAuthStore) AccessHashActive(ctx context.Context, hash string) (bool, error) {
+	_, err := s.activeTokenMetadata(ctx, hash, "access")
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (s *OAuthStore) GetByCode(ctx context.Context, code string) (oauth2.TokenInfo, error) {

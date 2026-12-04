@@ -147,7 +147,7 @@ try {
   const initialized = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'browser-acceptance', version: '1.0.0' } })
   assert.equal(initialized.result.serverInfo.name, 'frame-space-canvas')
   const tools = await rpc('tools/list', {})
-  assert.deepEqual(tools.result.tools.map(tool => tool.name).sort(), ['configure_canvas_node', 'create_canvas', 'create_canvas_node', 'get_canvas', 'get_generation_task', 'list_canvases', 'list_generation_models', 'quote_generation', 'start_generation'])
+  assert.deepEqual(tools.result.tools.map(tool => tool.name).sort(), ['configure_canvas_node', 'create_canvas', 'create_canvas_node', 'get_canvas', 'get_generation_task', 'list_canvases', 'list_generation_models', 'quote_generation', 'start_generation', 'upload_canvas_asset'])
   const nodeId = randomUUID()
   const input = { canvasId, kind: 'image', nodeId, position: { x: 120, y: 150 } }
   const first = await rpc('tools/call', { name: 'create_canvas_node', arguments: input })

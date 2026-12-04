@@ -96,31 +96,9 @@ func (s *Store) CreateOwnedCanvasNode(ctx context.Context, userID, canvasID, nod
 		data.VideoMode = "reference"
 	}
 	newNode := Node{ID: nodeID, Position: point, Data: data}
-	snapshot.Nodes = append(snapshot.Nodes, newNode)
-	if err = snapshot.Validate(); err != nil {
-		return result, err
-	}
-	// Validate using the current model, but append to the raw snapshot so that
-	// fields from other versions and exact existing JSON numbers are preserved.
-	var document map[string]json.RawMessage
-	if err = json.Unmarshal(rawSnapshot, &document); err != nil {
-		return result, err
-	}
-	var rawNodes []json.RawMessage
-	if err = json.Unmarshal(document["nodes"], &rawNodes); err != nil {
-		return result, err
-	}
-	rawNode, err := json.Marshal(newNode)
+	payload, err := appendCanvasNode(rawSnapshot, snapshot, newNode)
 	if err != nil {
 		return result, err
-	}
-	document["nodes"], err = json.Marshal(append(rawNodes, rawNode))
-	if err != nil {
-		return result, err
-	}
-	payload, err := json.Marshal(document)
-	if err != nil || len(payload) > (2<<20)-256 {
-		return result, ErrInvalid
 	}
 	err = tx.QueryRow(ctx, `UPDATE canvases SET snapshot=$3,version=version+1,updated_at=now()
 		WHERE id=$1 AND owner_user_id=$2 RETURNING version`, canvasID, userID, payload).Scan(&version)
@@ -131,6 +109,36 @@ func (s *Store) CreateOwnedCanvasNode(ctx context.Context, userID, canvasID, nod
 		return result, err
 	}
 	return CanvasNodeCreation{canvasID, nodeID, kind, data.Name, point, version, true}, nil
+}
+
+func appendCanvasNode(rawSnapshot []byte, snapshot Snapshot, newNode Node) ([]byte, error) {
+	snapshot.Nodes = append(snapshot.Nodes, newNode)
+	if err := snapshot.Validate(); err != nil {
+		return nil, err
+	}
+	// Validate using the current model, but append to the raw snapshot so that
+	// fields from other versions and exact existing JSON numbers are preserved.
+	var document map[string]json.RawMessage
+	if err := json.Unmarshal(rawSnapshot, &document); err != nil {
+		return nil, err
+	}
+	var rawNodes []json.RawMessage
+	if err := json.Unmarshal(document["nodes"], &rawNodes); err != nil {
+		return nil, err
+	}
+	rawNode, err := json.Marshal(newNode)
+	if err != nil {
+		return nil, err
+	}
+	document["nodes"], err = json.Marshal(append(rawNodes, rawNode))
+	if err != nil {
+		return nil, err
+	}
+	payload, err := json.Marshal(document)
+	if err != nil || len(payload) > (2<<20)-256 {
+		return nil, ErrInvalid
+	}
+	return payload, nil
 }
 
 // Empty media cards are at most 480x328. Find a free slot near the last saved

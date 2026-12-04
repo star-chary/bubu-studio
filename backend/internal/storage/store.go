@@ -205,11 +205,29 @@ func (s *Store) DeletePromptImage(ctx context.Context, key string) error {
 	if _, err := s.keys.validatePromptImageKey(key); err != nil {
 		return err
 	}
+	return s.deleteObject(ctx, key)
+}
+
+// DiscardCanvasUpload removes a just-written upload that the caller knows
+// was not attached to a canvas snapshot or registered in the database.
+func (s *Store) DiscardCanvasUpload(ctx context.Context, asset Asset) error {
+	if err := ValidateScope(asset.Scope); err != nil {
+		return err
+	}
+	media, err := s.keys.validateKey(asset.Key)
+	prefix := s.keys.root + "/canvases/" + asset.CanvasID + "/uploads/" + string(asset.Kind) + "/" + asset.NodeID + "/"
+	if err != nil || asset.Source != Upload || media.kind != asset.Kind || !strings.HasPrefix(asset.Key, prefix) {
+		return &Error{Status: 400, Code: "INVALID_ASSET_KEY", Message: "无效的上传素材路径。"}
+	}
+	return s.deleteObject(ctx, asset.Key)
+}
+
+func (s *Store) deleteObject(ctx context.Context, key string) error {
 	deleter, ok := s.objects.(interface {
 		Delete(context.Context, string) error
 	})
 	if !ok {
-		return &Error{Status: 503, Code: "STORAGE_NOT_CONFIGURED", Message: "图片存储暂时不可用。"}
+		return &Error{Status: 503, Code: "STORAGE_NOT_CONFIGURED", Message: "素材存储暂时不可用。"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()

@@ -68,6 +68,7 @@ type mcpGateway struct {
 	config  MCPConfig
 	auth    AuthConfig
 	limiter *authLimiter
+	uploads mcpUploadTickets
 }
 
 type mcpCodeGenerator struct{}
@@ -130,10 +131,12 @@ func registerMCP(router *gin.Engine, db *persistence.Store, assetStore AssetStor
 	group.POST("/oauth/revoke", g.revokeToken)
 	group.GET("/oauth/connections", g.connections)
 	group.POST("/oauth/connections", g.connections)
+	group.POST(mcpUploadPath, g.receiveCanvasUpload)
 
 	sdkServer := mcp.NewServer(&mcp.Implementation{Name: "frame-space-canvas", Version: "1.0.0"}, nil)
 	registerMCPCanvasTools(sdkServer, g)
 	registerMCPGenerationTools(sdkServer, g)
+	registerMCPUploadTool(sdkServer, g)
 	inputSchema := map[string]any{
 		"type": "object", "additionalProperties": false,
 		"required": []string{"canvasId", "kind"},
@@ -230,7 +233,11 @@ func (g *mcpGateway) verifyToken(ctx context.Context, token string, _ *http.Requ
 	if !ok || extension.GetExtension().Get("resource") != g.config.URL {
 		return nil, mcpauth.ErrInvalidToken
 	}
-	return &mcpauth.TokenInfo{UserID: info.GetUserID(), Scopes: strings.Fields(info.GetScope()), Expiration: info.GetAccessCreateAt().Add(info.GetAccessExpiresIn())}, nil
+	return &mcpauth.TokenInfo{
+		UserID: info.GetUserID(), Scopes: strings.Fields(info.GetScope()),
+		Expiration: info.GetAccessCreateAt().Add(info.GetAccessExpiresIn()),
+		Extra:      map[string]any{mcpAccessHashKey: identity.TokenHash(token)},
+	}, nil
 }
 
 type createCanvasNodeInput struct {

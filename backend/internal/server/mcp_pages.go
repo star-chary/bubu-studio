@@ -42,7 +42,7 @@ var mcpPageTemplate = template.Must(template.New("oauth").Parse(`<!doctype html>
 <p class="muted">当前账号：{{.Email}}</p>
 {{if .Client}}
 <p><strong>{{.Client.Name}}</strong> 请求访问你的画布。</p>
-<div class="scope"><strong>允许读取</strong><br>查看你拥有的画布列表，以及节点名称、提示词、模型参数、引用关系和素材与任务摘要。<br><br><strong>允许编辑</strong><br>创建画布，在你拥有的画布中创建图片或视频节点并设置参数。<br><br><strong>允许生成</strong><br>应用可以直接提交图片或视频生成任务，使用你的积分，无需逐次确认报价。提交时按当前价格冻结积分，交付后结算。</div>
+<div class="scope"><strong>允许读取</strong><br>查看你拥有的画布列表，以及节点名称、提示词、模型参数、引用关系和素材与任务摘要。<br><br><strong>允许编辑</strong><br>创建画布，在你拥有的画布中创建图片或视频节点、设置参数并上传素材。<br><br><strong>允许生成</strong><br>应用可以直接提交图片或视频生成任务，使用你的积分，无需逐次确认报价。提交时按当前价格冻结积分，交付后结算。</div>
 <p class="muted">应用名称由接入方提供。请核对回调地址：<br><strong>{{.Values.Get "redirect_uri"}}</strong></p>
 {{if .Client.RefreshEnabled}}<p class="muted">授权有效期为 3 个月，访问令牌有效 1 小时，应用支持时可自动续期。你可以在“已授权的 AI 应用”中随时撤销。</p>{{else}}<p class="muted">此应用的访问授权有效期为 1 小时。你可以在“已授权的 AI 应用”中随时撤销。</p>{{end}}
 <form method="post" action="/oauth/authorize">

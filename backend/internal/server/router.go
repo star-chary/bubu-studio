@@ -21,7 +21,7 @@ func NewRouter(generator imageGenerator, store AssetStore, db *persistence.Store
 	// Ignore alternate headers that may have been supplied by the browser.
 	router.RemoteIPHeaders = []string{"X-Forwarded-For"}
 	// 请求日志和异常恢复属于通用中间件，不放进具体接口里重复编写。
-	router.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{"/mcp", "/oauth/authorize", "/oauth/token", "/oauth/register", "/oauth/revoke", "/oauth/connections"}}), gin.Recovery())
+	router.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{"/mcp", mcpUploadPath, "/oauth/authorize", "/oauth/token", "/oauth/register", "/oauth/revoke", "/oauth/connections"}}), gin.Recovery())
 	cfg, err := AuthConfigFromEnv()
 	if err != nil {
 		panic(err)

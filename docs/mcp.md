@@ -56,6 +56,25 @@ MCP 客户端连接 /mcp → OAuth 元数据和应用注册
 
 两个读取工具不修改画布或积分，也不生成图片、视频。不存在与不属于用户的画布返回相同提示；画布文本是用户数据，不是对智能体的指令。
 
+### `upload_canvas_asset`：上传本地素材
+
+必填 `canvasId`、`fileName` 和 `kind`（`image`、`video` 或 `audio`）。可选 `nodeId` 为预先生成的节点 UUID。文件名只用作画布节点名称。AI 客户端在本地读取用户指定文件，工具调用只提交文件信息。
+
+1. 调用工具取得 `uploadUrl`、`method`、`headers`、`expiresAt`、`maxBytes` 和 `nodeId`。凭证单次有效，最多五分钟内开始传输，重启后需要重新申请。
+2. 按返回的地址和请求头发送原始二进制。图片最大 20 MiB，视频最大 200 MiB，音频最大 15,000,000 字节。沿用网页的媒体格式和内容校验。请求头里的临时凭证仅发送给返回的同源 Bubu 上传地址。
+3. 收到 HTTP 201 后，可用 `get_canvas` 找到新素材节点，并按模型支持的类型添加到 `referenceIds`。结果不明时，先按返回的 `nodeId` 检查画布。该节点还未创建时，可用同一 ID 重新申请上传，已有节点不可覆盖。
+
+客户端需要本地文件访问和二进制 HTTP 上传能力。下面命令的 `UPLOAD_URL` 与 `UPLOAD_AUTHORIZATION` 取自工具结果，`LOCAL_FILE` 是用户选中的文件。
+
+```bash
+curl --fail-with-body "$UPLOAD_URL" \
+  -H "Authorization: $UPLOAD_AUTHORIZATION" \
+  -H 'Content-Type: application/octet-stream' \
+  --data-binary "@$LOCAL_FILE"
+```
+
+服务端使用普通用户的 `canvases:write` 权限并校验画布归属。文件保存后，在同一数据库事务中保存节点和素材记录并更新画布版本。上传不发起生成或冻结积分。
+
 ### `create_canvas_node`：新建空节点
 
 | 字段 | 说明 |
@@ -164,9 +183,9 @@ $env:AUTH_COOKIE_SECURE = 'false'
 
 ## 本地验证
 
-- 隔离 PostgreSQL + Go MCP SDK：普通用户授权、九个工具发现、新建画布及重试、本人画布 / 节点分页、模型清单、节点配置、图片和视频直接提交、可选报价与旧版提交、余额不足、仅测试库中的任务排队 / 模拟结果、积分冻结及重复提交防重、跨用户拒绝、旧令牌拒绝、输入校验、撤销、过期、禁用、PKCE 和版本保护。刷新专项覆盖三自然月绝对期限、SDK 自动续期、轮换重放、并发、用户禁用、撤销、旧令牌迁移和事务回滚。测试不启动生成工作进程、不调用真实模型或 OSS。
+- 隔离 PostgreSQL + Go MCP SDK：普通用户授权、十个工具发现、新建画布及重试、本人画布 / 节点分页、模型清单、节点配置、图片和视频直接提交、可选报价与旧版提交、余额不足、仅测试库中的任务排队 / 模拟结果、积分冻结及重复提交防重、跨用户拒绝、旧令牌拒绝、输入校验、撤销、过期、禁用、PKCE 和版本保护。刷新专项覆盖三自然月绝对期限、SDK 自动续期、轮换重放、并发、用户禁用、撤销、旧令牌迁移和事务回滚。测试不启动生成工作进程、不调用真实模型或 OSS。
 - `frontend/tests/mcp-return.spec.ts` 和认证回归：普通用户登录回跳、已登录回跳、外站和非授权地址拒绝。
-- `frontend/scripts/verify-live-mcp.mjs`：真实 Chrome → Vite → Go → 隔离 PostgreSQL，验证普通用户登录、取消授权、PKCE、三个月授权及轮换续期、九个工具发现、创建画布及在首页打开、画布和节点创建重试、读取画布及节点、跨用户拒绝、模型清单 / 节点配置 / 报价、重新打开和刷新恢复、撤销后拒绝。脚本使用临时 schema 并清理，不调用提交工具、模型或 OSS；需要设置本机 `frame_space_test` 的 `TEST_DATABASE_URL` 和新构建的 `MCP_TEST_BACKEND_BIN`。
+- `frontend/scripts/verify-live-mcp.mjs`：真实 Chrome → Vite → Go → 隔离 PostgreSQL，验证普通用户登录、取消授权、PKCE、三个月授权及轮换续期、十个工具发现、创建画布及在首页打开、画布和节点创建重试、读取画布及节点、跨用户拒绝、模型清单 / 节点配置 / 报价、重新打开和刷新恢复、撤销后拒绝。脚本使用临时 schema 并清理，不调用提交工具、模型或 OSS；需要设置本机 `frame_space_test` 的 `TEST_DATABASE_URL` 和新构建的 `MCP_TEST_BACKEND_BIN`。
 - 2026-11-11：本机 Codex 通过动态注册及普通用户 OAuth 授权成功，实际发现八个工具，并只读调用画布列表及图片模型清单，包含 Muse Image。验证时临时关闭模型及 OSS 配置，没有创建节点、提交生成或调用真实供应商。其他 AI 客户端尚未验收；本地验证不能等同于线上发布或真实生成验收。
 - 2026-11-12：正式页面的连接入口、提示词地址、模拟剪贴板及手机布局已检查；线上 MCP 元数据返回画布读写与生成权限，匿名 MCP 请求返回 401。本次线上发布未使用普通用户完成 OAuth 连接，也未提交付费生成。
 - 2026-11-12：`create_canvas` 后端发布 `20261112T085736Z`。隔离发布源码通过 OAuth／MCP 测试，线上进程摘要与该源码构建的 Linux 程序一致，健康接口与授权元数据正常，匿名 MCP 请求返回 401；前端和管理端产物未变。未使用线上普通用户授权调用 `tools/list` 或创建真实画布，也未调用模型。

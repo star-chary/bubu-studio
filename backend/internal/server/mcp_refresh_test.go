@@ -131,7 +131,7 @@ func TestMCPSDKAutomaticallyRefreshesExpiredAccess(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = session.Close() })
 	list, err := session.ListTools(ctx, nil)
-	if err != nil || len(list.Tools) != 9 {
+	if err != nil || len(list.Tools) != 10 {
 		t.Fatal("SDK could not list tools using the renewed token", err)
 	}
 	newToken, err := source.Token()

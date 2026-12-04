@@ -31,13 +31,18 @@ type mcpHarness struct {
 
 func setupMCP(t *testing.T) *mcpHarness {
 	t.Helper()
+	return setupMCPWithAssets(t, &mcpTestAssets{})
+}
+
+func setupMCPWithAssets(t *testing.T, assets AssetStore) *mcpHarness {
+	t.Helper()
 	db := authDB(t)
 	srv := httptest.NewUnstartedServer(nil)
 	base := "http://" + srv.Listener.Addr().String()
 	t.Setenv("AUTH_COOKIE_SECURE", "false")
 	t.Setenv("APP_ORIGINS", base+",http://127.0.0.1:5173")
 	t.Setenv("MCP_PUBLIC_URL", base+"/mcp")
-	h := NewRouter(nil, &mcpTestAssets{}, db)
+	h := NewRouter(nil, assets, db)
 	srv.Config.Handler = h
 	srv.Start()
 	t.Cleanup(srv.Close)
@@ -191,7 +196,7 @@ func TestMCPRemoteDiscoveryAuthorizationAndCanvasNodes(t *testing.T) {
 	token := f.token(t)
 	session := f.sdkClient(t, token)
 	list, err := session.ListTools(context.Background(), nil)
-	if err != nil || len(list.Tools) != 9 {
+	if err != nil || len(list.Tools) != 10 {
 		t.Fatalf("tool discovery: %v", err)
 	}
 	names := map[string]bool{}
