@@ -91,7 +91,7 @@ onBeforeUnmount(() => cleanup?.())
 </script>
 
 <template>
-  <div class="home-orb" aria-hidden="true">
+  <span class="home-orb" aria-hidden="true">
     <span v-if="!rendered" class="home-orb-fallback"></span>
     <canvas
       ref="orbCanvas"
@@ -101,11 +101,11 @@ onBeforeUnmount(() => cleanup?.())
       width="1"
       height="1"
     ></canvas>
-  </div>
+  </span>
 </template>
 
 <style scoped>
-.home-orb { position: relative; isolation: isolate; aspect-ratio: 1; pointer-events: none; }
+.home-orb { position: relative; isolation: isolate; display: block; aspect-ratio: 1; pointer-events: none; }
 .home-orb::before {
   position: absolute;
   z-index: -1;

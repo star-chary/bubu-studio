@@ -47,3 +47,9 @@ test('减少动态效果时不创建鼠标方块', async ({ page }) => {
   await page.mouse.move(200, 160)
   await expect(page.locator('.home-cursor-pixel')).toHaveCount(0)
 })
+
+test('首页不提供创作助手入口', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '我的画布', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /创作助手|Bubu AI 助手/ })).toHaveCount(0)
+})

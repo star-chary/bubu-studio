@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Background } from '@vue-flow/background'
 import { useVueFlow, VueFlow, type NodeDragEvent, type NodeMouseEvent, type XYPosition } from '@vue-flow/core'
 import CanvasContextMenu from '../components/CanvasContextMenu.vue'
 import { auth } from '../auth/session'
 import AccountControl from '../components/AccountControl.vue'
+import CanvasAssistant from '../components/CanvasAssistant.vue'
 import CanvasToolbar from '../components/CanvasToolbar.vue'
 import MediaNode from '../components/MediaNode.vue'
 import TextNode from '../components/TextNode.vue'
@@ -32,6 +33,18 @@ const flowId = `canvas-${props.canvasId}`
 const { viewport, zoomIn, zoomOut, setViewport, setCenter, screenToFlowCoordinate, flowToScreenCoordinate, getSelectedNodes, addSelectedNodes, removeSelectedNodes } = useVueFlow(flowId)
 const { nodes, session, importNotice, copiedNode, copyNode, pasteNode, createEmptyNode, deleteNodes, importFiles, replaceMedia, mediaReady, failMedia, retryPreview, updateText, updatePrompt, updateImageModel, updateImageOptions, updateVideoModel, updateVideoMode, updateFirstFrame, updateVideoOptions, updateModelSelection, updateModelParameter, effectivePromptFor, generationInputFor, generateNode, retryVideoStorage, saveUploadedNode, referenceErrorFor, hasLocalMedia, isSubmitting } = useMediaNodes(flowId, props.canvasId, props.temporary)
 const { title, ready, enabled: persistenceEnabled, loadError, saveError, trackingError, saveLabel, saving, conflict, historyOpen, history, hasMore, historyLoading } = session
+const assistantOpen = shallowRef(false)
+
+function setAssistantOpen(open: boolean) {
+  if (open) historyOpen.value = false
+  assistantOpen.value = open
+}
+
+function toggleTaskHistory() {
+  historyOpen.value = !historyOpen.value
+  if (historyOpen.value) assistantOpen.value = false
+}
+
 const { targetNode: referenceTarget, isSelecting, selectionKind, feedback, referenceEdges, referencesFor, textReferencesFor, beginSelection, finishSelection, selectReference, removeReference, removeTextReference, candidateState, mentionCandidatesFor, addMentionReference } = useNodeReferences(flowId, session.canvasId)
 const { guides: alignmentGuides, start: startAlignment, drag: alignNode, stop: stopAlignment } = useNodeAlignment(flowId,
   computed(() => ready.value && !isSelecting.value && auth.status === 'authenticated'))
@@ -401,10 +414,11 @@ function resetViewport() {
 </script>
 
 <template>
-  <main ref="canvasElement" class="canvas-page" :style="{ '--canvas-inverse-zoom': 1 / viewport.zoom }" tabindex="-1" aria-label="Bubu 画布" aria-describedby="canvas-instructions" @pointerdown.capture="startCanvasLongPress" @pointermove.capture="moveCanvasLongPress" @pointerup.capture="endCanvasLongPress" @pointercancel.capture="endCanvasLongPress">
+  <main ref="canvasElement" class="canvas-page" :class="{ 'is-assistant-open': assistantOpen }" :style="{ '--canvas-inverse-zoom': 1 / viewport.zoom }" tabindex="-1" aria-label="Bubu 画布" aria-describedby="canvas-instructions" @pointerdown.capture="startCanvasLongPress" @pointermove.capture="moveCanvasLongPress" @pointerup.capture="endCanvasLongPress" @pointercancel.capture="endCanvasLongPress">
     <!-- 布尔值允许触摸手势；按键数组会过滤没有鼠标按键编号的触摸事件。 -->
     <VueFlow
       :id="flowId"
+      class="canvas-flow"
       :edges="referenceEdges"
       :nodes-connectable="false"
       :nodes-draggable="!isSelecting"
@@ -452,7 +466,7 @@ function resetViewport() {
       <div class="save-controls" @pointerdown.stop>
         <span class="save-status" :class="{ 'is-saved': saveLabel === '画布已保存' }" role="status" aria-label="画布保存状态">{{ saveLabel }}</span>
         <button v-if="persistenceEnabled" type="button" :disabled="!ready || saving || conflict" @click="session.flush().catch(() => {})">保存</button>
-        <button v-if="persistenceEnabled" type="button" :aria-expanded="historyOpen" @click="historyOpen = !historyOpen">任务记录</button>
+        <button v-if="persistenceEnabled" type="button" :aria-expanded="historyOpen" @click="toggleTaskHistory">任务记录</button>
       </div>
       <AccountControl :before-logout="prepareLogout" />
     </header>
@@ -589,10 +603,25 @@ function resetViewport() {
       <span>{{ importNotice }}</span>
       <button type="button" aria-label="关闭提示" @click="importNotice = ''">×</button>
     </div>
+    <CanvasAssistant v-if="ready" :open="assistantOpen" @update:open="setAssistantOpen" />
   </main>
 </template>
 
 <style scoped>
+.canvas-page {
+  --canvas-assistant-width: clamp(336px, 32vw, 436px);
+  --canvas-assistant-right: max(18px, env(safe-area-inset-right, 0px));
+}
+.canvas-flow { isolation: isolate; }
+@media (min-width: 761px) {
+  .canvas-page.is-assistant-open {
+    --canvas-assistant-reserved: calc(var(--canvas-assistant-width) + var(--canvas-assistant-right) + 12px);
+  }
+  .is-assistant-open .canvas-flow,
+  .is-assistant-open .node-alignment-guides { width: calc(100% - var(--canvas-assistant-reserved)); }
+  .is-assistant-open .canvas-toolbar { right: calc(28px + var(--canvas-assistant-reserved)); }
+  .is-assistant-open .empty-guide { left: calc((100% - var(--canvas-assistant-reserved)) / 2); }
+}
 .canvas-header { right: 340px; z-index: 30; }
 @media (max-width: 860px) { .canvas-header { top: 70px; right: 24px; } }
 @media (max-width: 600px) { .canvas-header { right: 18px; } }
