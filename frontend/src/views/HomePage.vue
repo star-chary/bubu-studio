@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from 'vue'
 import { persistenceRequest, writeJSON, type CanvasSummary, type SavedCanvas } from '../api/persistence'
-import HomeAssistant from '../components/HomeAssistant.vue'
 
 const props = withDefaults(defineProps<{ authenticated?: boolean; serviceError?: string; sessionNotice?: string }>(), {
   authenticated: false,
@@ -147,7 +146,6 @@ watch(() => props.authenticated, (value) => { if (value) void load(); else canva
         </div>
       </section>
     </main>
-    <HomeAssistant />
     <dialog ref="dialog" class="create-dialog" aria-labelledby="create-title" @cancel="creating && $event.preventDefault()">
       <form @submit.prevent="create">
         <div class="dialog-heading"><h2 id="create-title">新建画布</h2><button class="quiet-button" type="button" aria-label="关闭新建画布" :disabled="creating" @click="dialog?.close()">×</button></div>
