@@ -140,27 +140,41 @@ func (s *Store) AdminGrantCredits(ctx context.Context, actorID, userID string, p
 		return result, err
 	}
 	defer tx.Rollback(context.Background())
+	actorEmail, err := adminActorEmail(ctx, tx, actorID)
+	if err != nil {
+		return result, err
+	}
+	result, err = grantAdminCreditsTx(ctx, tx, actorID, actorEmail, userID, points, reason, "admin-grant:"+strings.ToLower(requestID))
+	if err != nil {
+		return result, err
+	}
+	return result, tx.Commit(ctx)
+}
+
+func adminActorEmail(ctx context.Context, tx pgx.Tx, actorID string) (string, error) {
 	var actorEmail string
 	// Hold role/status stable until commit, including when an operator demotes an account.
-	if err = tx.QueryRow(ctx, `SELECT email FROM users WHERE id=$1 AND role='admin' AND status='active' FOR SHARE`, actorID).Scan(&actorEmail); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return result, ErrAdminRequired
-		}
-		return result, err
+	err := tx.QueryRow(ctx, `SELECT email FROM users WHERE id=$1 AND role='admin' AND status='active' FOR SHARE`, actorID).Scan(&actorEmail)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrAdminRequired
 	}
+	return actorEmail, err
+}
+
+func grantAdminCreditsTx(ctx context.Context, tx pgx.Tx, actorID, actorEmail, userID string, points int64, reason, key string) (AdminGrantResult, error) {
+	var result AdminGrantResult
 	var status string
-	if err = tx.QueryRow(ctx, `SELECT status FROM users WHERE id=$1 FOR SHARE`, userID).Scan(&status); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT status FROM users WHERE id=$1 FOR SHARE`, userID).Scan(&status); err != nil {
 		return result, mapError(err)
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO credit_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING`, userID); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO credit_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING`, userID); err != nil {
 		return result, err
 	}
-	if err = tx.QueryRow(ctx, `SELECT available,reserved FROM credit_accounts WHERE user_id=$1 FOR UPDATE`, userID).Scan(&result.Account.Available, &result.Account.Reserved); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT available,reserved FROM credit_accounts WHERE user_id=$1 FOR UPDATE`, userID).Scan(&result.Account.Available, &result.Account.Reserved); err != nil {
 		return result, err
 	}
-	key := "admin-grant:" + strings.ToLower(requestID)
 	var previousUser string
-	err = tx.QueryRow(ctx, `SELECT user_id::text FROM credit_ledger WHERE idempotency_key=$1`, key).Scan(&previousUser)
+	err := tx.QueryRow(ctx, `SELECT user_id::text FROM credit_ledger WHERE idempotency_key=$1`, key).Scan(&previousUser)
 	if err == nil {
 		entry, readErr := scanAdminEntry(tx.QueryRow(ctx, `SELECT `+adminEntryColumns+` FROM credit_ledger l LEFT JOIN users actor ON actor.id=l.actor_user_id WHERE l.idempotency_key=$1`, key))
 		if readErr != nil {
@@ -171,7 +185,7 @@ func (s *Store) AdminGrantCredits(ctx context.Context, actorID, userID string, p
 		}
 		result.Entry = entry
 		result.Replayed = true
-		return result, tx.Commit(ctx)
+		return result, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return result, err
@@ -191,7 +205,7 @@ func (s *Store) AdminGrantCredits(ctx context.Context, actorID, userID string, p
 	if err != nil {
 		return result, mapError(err)
 	}
-	return result, tx.Commit(ctx)
+	return result, nil
 }
 
 // PromoteAdmin is available only to the server-side initialization command.

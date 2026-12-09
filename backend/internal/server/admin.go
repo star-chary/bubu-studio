@@ -21,6 +21,7 @@ func registerAdmin(router *gin.Engine, db *persistence.Store, store AssetStore) 
 		c.Next()
 	})
 	registerPromptAdmin(api, store, db)
+	registerDonationAdmin(api, db)
 	api.GET("/me", func(c *gin.Context) {
 		session, _ := c.Get("session")
 		mcpConfig, _ := MCPConfigFromEnv()

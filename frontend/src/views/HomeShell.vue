@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import AccountControl from '../components/AccountControl.vue'
 import HomeCursorTrail from '../components/HomeCursorTrail.vue'
 import McpConnectDialog from '../components/McpConnectDialog.vue'
 import HomePage from './HomePage.vue'
 import PromptLibrary from './PromptLibrary.vue'
+
+const DonationDialog = defineAsyncComponent(() => import('../components/DonationDialog.vue'))
 
 withDefaults(defineProps<{ authenticated?: boolean; serviceError?: string; sessionNotice?: string }>(), {
   authenticated: false, serviceError: '', sessionNotice: '',
@@ -13,6 +15,11 @@ const emit = defineEmits<{ login: []; retry: [] }>()
 const viewFromURL = () => new URLSearchParams(location.search).get('view') === 'prompts' ? 'prompts' : 'home'
 const view = ref<'home' | 'prompts'>(viewFromURL())
 const showMcpConnect = shallowRef(false)
+const showDonation = shallowRef(false)
+function loginForDonation() {
+  showDonation.value = false
+  emit('login')
+}
 function select(next: 'home' | 'prompts') {
   if (view.value === next) return
   history.pushState(null, '', next === 'prompts' ? '/?view=prompts' : '/')
@@ -34,6 +41,10 @@ onBeforeUnmount(() => window.removeEventListener('popstate', onPopState))
         <a href="/?view=prompts" :aria-current="view === 'prompts' ? 'page' : undefined" @click.prevent="select('prompts')">提示词</a>
         <a href="/about/">关于</a>
         <button type="button" aria-haspopup="dialog" :aria-expanded="showMcpConnect" @click="showMcpConnect = true">MCP 连接</button>
+        <button class="donation-entry" type="button" aria-haspopup="dialog" :aria-expanded="showDonation" @click="showDonation = true">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M12 20S3.5 15.1 3.5 9.1a4.3 4.3 0 0 1 8.5-1 4.3 4.3 0 0 1 8.5 1C20.5 15.1 12 20 12 20Z" /></svg>
+          打赏
+        </button>
       </nav>
       <div class="public-account">
         <AccountControl v-if="authenticated" />
@@ -44,8 +55,9 @@ onBeforeUnmount(() => window.removeEventListener('popstate', onPopState))
       <HomePage v-if="view === 'home'" :authenticated="authenticated" :service-error="serviceError" :session-notice="sessionNotice" @login="emit('login')" @retry="emit('retry')" />
       <PromptLibrary v-else />
     </div>
-    <HomeCursorTrail v-if="view === 'home' && !showMcpConnect" />
+    <HomeCursorTrail v-if="view === 'home' && !showMcpConnect && !showDonation" />
     <McpConnectDialog v-if="showMcpConnect" @close="showMcpConnect = false" />
+    <DonationDialog v-if="showDonation" :authenticated="authenticated" @close="showDonation = false" @login="loginForDonation" />
   </div>
 </template>
 
@@ -57,6 +69,8 @@ onBeforeUnmount(() => window.removeEventListener('popstate', onPopState))
 .public-nav { display: flex; align-self: stretch; align-items: stretch; gap: clamp(22px, 3.5vw, 56px); }
 .public-nav a, .public-nav button { position: relative; display: inline-flex; align-items: center; padding: 0 2px; border: 0; background: transparent; color: #a7a79f; font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer; transition: color 160ms ease; }
 .public-nav a:hover, .public-nav button:hover, .public-nav a[aria-current="page"] { color: #f5f3e9; }
+.public-nav .donation-entry { gap: 5px; color: var(--bubu-brand); }
+.public-nav .donation-entry:hover { color: #d8ffab; }
 .public-nav a[aria-current="page"]::after { position: absolute; right: 0; bottom: 0; left: 0; height: 3px; background: var(--bubu-brand); content: ''; }
 .public-account { min-width: 0; margin-left: auto; }
 .public-header :deep(.account-control > button) { padding: 9px 13px; border-color: #595b54; border-radius: 999px; background: transparent; color: #f1efe5; }
@@ -71,13 +85,12 @@ onBeforeUnmount(() => window.removeEventListener('popstate', onPopState))
   .brand-name { font-size: 22px; }
   .brand img { width: 31px; height: 31px; }
   .public-account { grid-column: 2; grid-row: 1; }
-  .public-nav { grid-column: 1 / -1; grid-row: 2; gap: 30px; min-width: 0; height: 48px; }
+  .public-nav { grid-column: 1 / -1; grid-row: 2; gap: clamp(14px, 4.3vw, 30px); min-width: 0; height: 48px; }
   .public-nav a, .public-nav button { font-size: 13px; }
   .public-header :deep(.account-control > button) { padding: 7px 10px; }
 }
 @media (max-width: 360px) {
   .public-header { margin-inline: 16px; }
-  .public-nav { gap: 25px; }
 }
 @media (prefers-reduced-motion: reduce) { .public-nav a, .public-nav button { transition: none; } }
 </style>

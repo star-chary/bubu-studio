@@ -3,13 +3,25 @@ import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { auth, login, logout, restoreSession } from './api'
 import UsersPage from './UsersPage.vue'
 import PromptsPage from './PromptsPage.vue'
+import DonationsPage from './DonationsPage.vue'
+import DonationCodesPage from './DonationCodesPage.vue'
 
 const email = ref(''), password = ref(''), visible = ref(false), busy = ref(false), error = ref('')
-const viewFromURL = () => new URLSearchParams(location.search).get('page') === 'prompts' ? 'prompts' : 'users'
-const view = ref<'users' | 'prompts'>(viewFromURL())
-function selectView(next: 'users' | 'prompts') {
+const pages = {
+  users: { title: '用户管理', href: '/admin/', component: UsersPage },
+  prompts: { title: '提示词管理', href: '/admin/?page=prompts', component: PromptsPage },
+  donations: { title: '打赏审核', href: '/admin/?page=donations', component: DonationsPage },
+  'donation-codes': { title: '收款码配置', href: '/admin/?page=donation-codes', component: DonationCodesPage },
+}
+type Page = keyof typeof pages
+function viewFromURL(): Page {
+  const page = new URLSearchParams(location.search).get('page')
+  return page === 'prompts' || page === 'donations' || page === 'donation-codes' ? page : 'users'
+}
+const view = ref<Page>(viewFromURL())
+function selectView(next: Page) {
   if (view.value === next) return
-  history.pushState(null, '', next === 'prompts' ? '/admin/?page=prompts' : '/admin/')
+  history.pushState(null, '', pages[next].href)
   view.value = next
 }
 function onPopState() { view.value = viewFromURL() }
@@ -49,13 +61,15 @@ onBeforeUnmount(() => { window.removeEventListener('pageshow', pageShow); window
       <div class="nav-caption">管理工作台</div>
       <a href="/admin/" class="nav-item" :aria-current="view === 'users' ? 'page' : undefined" @click.prevent="selectView('users')"><span aria-hidden="true">◎</span>用户管理</a>
       <a href="/admin/?page=prompts" class="nav-item" :aria-current="view === 'prompts' ? 'page' : undefined" @click.prevent="selectView('prompts')"><span aria-hidden="true">▤</span>提示词管理</a>
+      <a :href="pages.donations.href" class="nav-item" :aria-current="view === 'donations' ? 'page' : undefined" @click.prevent="selectView('donations')"><span aria-hidden="true">◇</span>打赏审核</a>
+      <a :href="pages['donation-codes'].href" class="nav-item" :aria-current="view === 'donation-codes' ? 'page' : undefined" @click.prevent="selectView('donation-codes')"><span aria-hidden="true">▦</span>收款码配置</a>
       <a v-if="auth.mcpEnabled" href="/oauth/connections" class="nav-item"><span aria-hidden="true">↗</span>AI 应用授权</a>
       <div class="sidebar-bottom"><span class="status-dot"></span>测试积分阶段<small>BuBu-后台管理</small></div>
     </aside>
     <div class="workspace-body">
-      <header class="topbar"><span>管理工作台 <span class="slash">/</span> {{ view === 'users' ? '用户管理' : '提示词管理' }}</span><div class="account"><span class="avatar" aria-hidden="true">{{ auth.user?.email[0]?.toUpperCase() }}</span><span class="account-email">{{ auth.user?.email }}</span><button class="text-button" :disabled="busy" @click="signOut">退出登录</button></div></header>
+      <header class="topbar"><span>管理工作台 <span class="slash">/</span> {{ pages[view].title }}</span><div class="account"><span class="avatar" aria-hidden="true">{{ auth.user?.email[0]?.toUpperCase() }}</span><span class="account-email">{{ auth.user?.email }}</span><button class="text-button" :disabled="busy" @click="signOut">退出登录</button></div></header>
       <p v-if="error" class="notice error global-error" role="alert">{{ error }}</p>
-      <KeepAlive><component :is="view === 'users' ? UsersPage : PromptsPage" /></KeepAlive>
+      <KeepAlive exclude="DonationsPage,DonationCodesPage"><component :is="pages[view].component" /></KeepAlive>
     </div>
   </div>
   <main v-else class="login-layout">

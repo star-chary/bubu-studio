@@ -39,6 +39,7 @@ func NewRouter(generator imageGenerator, store AssetStore, db *persistence.Store
 	registerAssets(router, store, db)
 	registerPersistence(router, db, store)
 	registerCredits(router, db)
+	registerDonations(router, db)
 	registerPrompts(router, store, db)
 	registerAdmin(router, db, store)
 	registerMCP(router, db, store, cfg)

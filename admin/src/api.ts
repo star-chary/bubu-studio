@@ -24,7 +24,9 @@ export async function api<T>(path: string, init: RequestInit = {}, timeoutMs = 2
   const current = epoch
   const headers = new Headers(init.headers)
   if (auth.user) headers.set('X-Session-User', auth.user.id)
-  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', init.body instanceof Blob ? 'application/octet-stream' : 'application/json')
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', init.body instanceof Blob ? 'application/octet-stream' : 'application/json')
+  }
   if (auth.csrfToken && !['GET', 'HEAD'].includes(init.method || 'GET')) headers.set('X-CSRF-Token', auth.csrfToken)
   let response: Response
   try {
