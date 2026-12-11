@@ -174,3 +174,19 @@ func (s *Store) SaveOwnedCanvas(ctx context.Context, id, userID string, version 
 	}
 	return next, err
 }
+
+// A retransmission after a lost receipt can acknowledge the stored snapshot
+// only at the immediately following revision. Later revisions are conflicts.
+func (s *Store) SaveOrConfirmCanvas(ctx context.Context, id, userID string, version int64, snapshot Snapshot) (int64, error) {
+	next, err := s.SaveOwnedCanvas(ctx, id, userID, version, snapshot)
+	if !errors.Is(err, ErrConflict) {
+		return next, err
+	}
+	err = s.Pool.QueryRow(ctx, `SELECT version FROM canvases
+		WHERE id=$1 AND owner_user_id=$2 AND version=$3 AND snapshot=$4::jsonb`,
+		id, userID, version+1, snapshot).Scan(&next)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrConflict
+	}
+	return next, err
+}

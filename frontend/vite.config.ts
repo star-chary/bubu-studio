@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => ({
       '/api': {
         target: loadEnv(mode, '.', 'API_PROXY_TARGET').API_PROXY_TARGET || 'http://127.0.0.1:8080',
         changeOrigin: true,
+        ws: true,
         timeout: 330_000,
         proxyTimeout: 330_000,
       },

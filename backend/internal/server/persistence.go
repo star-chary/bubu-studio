@@ -17,6 +17,11 @@ import (
 )
 
 func persistenceFailure(c *gin.Context, err error) {
+	status, code, message := persistenceProblem(err)
+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
+}
+
+func persistenceProblem(err error) (int, string, string) {
 	status, code, message := 503, "DATABASE_UNAVAILABLE", "数据库暂时不可用，请稍后重试。"
 	switch {
 	case errors.Is(err, persistence.ErrNotFound):
@@ -40,7 +45,7 @@ func persistenceFailure(c *gin.Context, err error) {
 	case errors.Is(err, persistence.ErrModelGenerationNotEnabled):
 		status, code, message = 400, "MODEL_GENERATION_NOT_ENABLED", "该模型生成暂未接入，当前仅支持选择模型与编辑参数，画布会自动保存草稿。"
 	}
-	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
+	return status, code, message
 }
 func decodeJSON(c *gin.Context, target any, limit int64) bool {
 	contentType, _, _ := mime.ParseMediaType(c.GetHeader("Content-Type"))
@@ -61,8 +66,11 @@ func decodeJSON(c *gin.Context, target any, limit int64) bool {
 	}
 	return true
 }
-func registerPersistence(router *gin.Engine, db *persistence.Store, store AssetStore) {
-	router.GET("/api/persistence/config", func(c *gin.Context) { c.Header("Cache-Control", "no-store"); c.JSON(200, gin.H{"enabled": db != nil}) })
+func registerPersistence(router *gin.Engine, db *persistence.Store, store AssetStore, cfg AuthConfig) {
+	router.GET("/api/persistence/config", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(200, gin.H{"enabled": db != nil, "canvasSaveTransport": "websocket"})
+	})
 	api := router.Group("/api")
 	api.Use(func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
@@ -195,6 +203,7 @@ func registerPersistence(router *gin.Engine, db *persistence.Store, store AssetS
 		}
 		c.JSON(http.StatusCreated, asset)
 	})
+	api.GET("/canvases/:canvasId/ws", canvasSaveSocket(db, cfg))
 	api.PUT("/canvases/:canvasId", func(c *gin.Context) {
 		var body struct {
 			Version  int64                `json:"version"`

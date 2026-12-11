@@ -4,6 +4,7 @@ import { useVueFlow } from '@vue-flow/core'
 import { getTask, PersistenceError, persistenceRequest, writeJSON, type CanvasSnapshot, type GenerationTask, type SavedCanvas } from '../api/persistence'
 import type { MediaNodeData } from './media'
 import { refreshCredits } from '../api/credits'
+import { CanvasSaveSocket, SaveConnectionError } from '../api/canvasSaveSocket'
 
 const active = (task: GenerationTask) => ['queued', 'preparing', 'submitting', 'running', 'saving'].includes(task.status)
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -31,6 +32,9 @@ export function useCanvasSession(flowId: string, requestedId: string, temporary:
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   let pollTimer: ReturnType<typeof setTimeout> | undefined
   let inflight: Promise<void> | undefined
+  let socket: CanvasSaveSocket | undefined
+  let unconfirmed: { id: string; value: string } | undefined
+  let retryDelay = 1000
   const pendingTasks = new Set<string>()
   const taskCreditStates = new Map<string, GenerationTask['creditStatus']>()
 
@@ -56,24 +60,40 @@ export function useCanvasSession(flowId: string, requestedId: string, temporary:
     if (!enabled.value) return
     if (conflict.value) throw new Error(saveError.value)
     if (saveTimer) clearTimeout(saveTimer)
-    if (inflight) { await inflight; if (serial.value !== saved) return flush(); return }
-    if (serial.value === saved) { dirty.value = false; saveError.value = ''; return }
+    if (inflight) { await inflight; if (unconfirmed || serial.value !== saved) return flush(); return }
+    if (!unconfirmed && serial.value === saved) { dirty.value = false; saveError.value = ''; return }
     inflight = (async () => {
       saving.value = true
       try {
         // Serialize saves and drain edits made during an in-flight save.
-        while (!disposed && auth.status === 'authenticated' && serial.value !== saved) {
-          const value = serial.value
-          const response = await writeJSON<{ version: number }>(`/api/canvases/${canvasId.value}`, { version, snapshot: JSON.parse(value) }, 'PUT')
+        while (!disposed && auth.status === 'authenticated' && (unconfirmed || serial.value !== saved)) {
+          const value: string = unconfirmed?.value ?? serial.value
+          const snapshot: CanvasSnapshot = JSON.parse(value)
+          let response: { version: number }
+          if (socket) {
+            unconfirmed ??= { id: crypto.randomUUID(), value }
+            response = await socket.save(unconfirmed.id, version, snapshot)
+          } else {
+            response = await writeJSON(`/api/canvases/${canvasId.value}`, { version, snapshot }, 'PUT')
+          }
+          unconfirmed = undefined
+          retryDelay = 1000
           version = response.version
-          formatVersion.value = Math.max(formatVersion.value, JSON.parse(value).formatVersion ?? 0)
+          formatVersion.value = Math.max(formatVersion.value, snapshot.formatVersion ?? 0)
           saved = value
         }
+        if (disposed || auth.status !== 'authenticated') throw new Error('画布保存会话已关闭。')
         dirty.value = serial.value !== saved
         saveError.value = ''
       } catch (error) {
         saveError.value = error instanceof Error ? error.message : '画布保存失败。'
         if (error instanceof PersistenceError && error.code === 'VERSION_CONFLICT') conflict.value = true
+        if (error instanceof PersistenceError && error.status === 400) unconfirmed = undefined
+        if (error instanceof SaveConnectionError && !disposed && auth.status === 'authenticated') {
+          clearTimeout(saveTimer)
+          saveTimer = setTimeout(() => { void flush().catch(() => {}) }, retryDelay)
+          retryDelay = Math.min(30_000, retryDelay * 2)
+        }
         throw error
       } finally { saving.value = false; inflight = undefined }
     })()
@@ -82,7 +102,7 @@ export function useCanvasSession(flowId: string, requestedId: string, temporary:
 
   watch(serial, () => {
     if (!ready.value || !enabled.value || disposed || auth.status !== 'authenticated') return
-    dirty.value = serial.value !== saved
+    dirty.value = !!unconfirmed || serial.value !== saved
     if (!dirty.value || conflict.value) return
     if (saveTimer) clearTimeout(saveTimer)
     saveTimer = setTimeout(() => { void flush().catch(() => {}) }, 600)
@@ -132,7 +152,7 @@ export function useCanvasSession(flowId: string, requestedId: string, temporary:
     try {
       if (!uuid.test(requestedId)) throw new Error('画布地址无效，请返回首页选择画布。')
       if (temporary) { ready.value = true; return }
-      const config = await persistenceRequest<{ enabled: boolean }>('/api/persistence/config')
+      const config = await persistenceRequest<{ enabled: boolean; canvasSaveTransport?: string }>('/api/persistence/config')
       if (typeof config.enabled !== 'boolean') throw new Error('保存服务配置无效。')
       enabled.value = config.enabled
       if (!enabled.value) throw new Error('画布保存服务未启用，请启动数据库后重新连接。')
@@ -140,6 +160,7 @@ export function useCanvasSession(flowId: string, requestedId: string, temporary:
       if (disposed) return
       title.value = canvas.title || '未命名画布'
       version = canvas.version
+      if (config.canvasSaveTransport === 'websocket') socket = new CanvasSaveSocket(canvasId.value)
       formatVersion.value = canvas.snapshot.formatVersion ?? 0
       setNodes(canvas.snapshot.nodes.map((node) => {
         if (node.data.kind === 'text') return { ...node, type: 'text', data: { ...node.data, text: node.data.text ?? '' }, connectable: false, ariaLabel: node.data.name }
@@ -166,6 +187,7 @@ export function useCanvasSession(flowId: string, requestedId: string, temporary:
     } catch (error) { loadError.value = error instanceof Error ? error.message : '无法恢复画布，请确认后端与数据库已启动。' }
   }
   watch(() => auth.status, (status) => {
+    socket?.close()
     if (saveTimer) clearTimeout(saveTimer)
     if (pollTimer) clearTimeout(pollTimer)
     if (status === 'authenticated' && ready.value && !disposed) { void flush().catch(() => {}); void poll() }
@@ -177,6 +199,7 @@ export function useCanvasSession(flowId: string, requestedId: string, temporary:
   onMounted(() => { void initialize(); window.addEventListener('beforeunload', beforeUnload); document.addEventListener('visibilitychange', flushOnHide) })
   onBeforeUnmount(() => {
     disposed = true
+    socket?.close()
     if (saveTimer) clearTimeout(saveTimer)
     if (pollTimer) clearTimeout(pollTimer)
     window.removeEventListener('beforeunload', beforeUnload)

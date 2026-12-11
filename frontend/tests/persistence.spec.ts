@@ -18,9 +18,33 @@ async function databaseMock(page: Page, initial?: SavedCanvas) {
   let failSave = false
   let conflict = false
   let failLoad = false
+  let dropReceipt = false
   let saveDelay: Promise<void> | undefined
   const savedBodies: CanvasSnapshot[] = []
-  await page.route('**/api/persistence/config', (route) => route.fulfill({ json: { enabled: true } }))
+  await page.route('**/api/persistence/config', (route) => route.fulfill({ json: { enabled: true, canvasSaveTransport: 'websocket' } }))
+  await page.routeWebSocket('**/api/canvases/*/ws', (ws) => {
+    ws.onMessage(async (message) => {
+      const { requestId, payload, csrfToken } = JSON.parse(message.toString())
+      expect(csrfToken).toBe('test-csrf')
+      if (saveDelay) await saveDelay
+      if (failSave) {
+        ws.send(JSON.stringify({ type: 'error', requestId, status: 503, code: 'DATABASE_UNAVAILABLE', message: '数据库暂时不可用' }))
+        return
+      }
+      if (!conflict && payload.version === canvas.version) {
+        canvas.version++
+        canvas.snapshot = payload.snapshot
+        savedBodies.push(payload.snapshot)
+      } else if (conflict || canvas.version !== payload.version + 1 || JSON.stringify(canvas.snapshot) !== JSON.stringify(payload.snapshot)) {
+        ws.send(JSON.stringify({ type: 'error', requestId, status: 409, code: 'VERSION_CONFLICT', message: '画布已在其他页面更新' }))
+        return
+      }
+      if (dropReceipt) {
+        dropReceipt = false
+        ws.close()
+      } else ws.send(JSON.stringify({ type: 'saved', requestId, version: canvas.version }))
+    })
+  })
   await page.route(resultURL, (route) => route.fulfill({ contentType: 'image/png', body: imageBytes }))
   await page.route('**/api/assets/content?*', (route) => route.fulfill({ contentType: 'image/png', body: imageBytes }))
   await page.route('**/api/canvases**', async (route) => {
@@ -32,16 +56,7 @@ async function databaseMock(page: Page, initial?: SavedCanvas) {
       canvas = { id, version: 0, snapshot: { nodes: [], viewport: { x: 0, y: 0, zoom: 1 } }, assets: [], tasks: [], results: [], updatedAt: new Date().toISOString() }
       return route.fulfill({ status: 201, json: canvas })
     }
-    if (method === 'PUT') {
-      if (saveDelay) await saveDelay
-      if (failSave) return route.fulfill({ status: 503, json: { error: { code: 'DATABASE_UNAVAILABLE', message: '数据库暂时不可用' } } })
-      const body = route.request().postDataJSON()
-      if (conflict || body.version !== canvas?.version) return route.fulfill({ status: 409, json: { error: { code: 'VERSION_CONFLICT', message: '画布已在其他页面更新，请刷新后重试。' } } })
-      canvas!.version++
-      canvas!.snapshot = body.snapshot
-      savedBodies.push(body.snapshot)
-      return route.fulfill({ json: { version: canvas!.version } })
-    }
+    expect(method).toBe('GET')
     if (failLoad) return route.fulfill({ status: 503, json: { error: { message: '数据库暂时不可用' } } })
     if (!canvas) return route.fulfill({ status: 404, json: { error: { message: '画布不存在' } } })
     return route.fulfill({ json: { ...canvas, tasks, results: tasks.filter((t) => t.status === 'succeeded') } })
@@ -61,6 +76,7 @@ async function databaseMock(page: Page, initial?: SavedCanvas) {
   return {
     get canvas() { return canvas! }, get tasks() { return tasks }, get calls() { return calls }, savedBodies,
     failSave(value: boolean) { failSave = value }, conflict() { conflict = true }, failLoad(value: boolean) { failLoad = value },
+    dropNextReceipt() { dropReceipt = true },
     delaySave(value?: Promise<void>) { saveDelay = value },
     progress(status: GenerationTask['status']) {
       tasks[0] = { ...tasks[0]!, status, updatedAt: new Date().toISOString() }
@@ -225,6 +241,21 @@ test('保存期间新编辑按顺序落库，数据库故障可重试，版本�
   await expect(page.getByLabel('画布保存状态')).toHaveText('保存冲突')
   await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
   expect(db.canvas.snapshot.nodes[0]?.data.prompt).toBe('断连时的草稿')
+})
+
+test('回执丢失后重连确认旧快照，再保存后续编辑', async ({ page }) => {
+  const db = await databaseMock(page)
+  await page.goto('/?canvas=' + canvasID)
+  await addImage(page)
+  await saved(page)
+  const version = db.canvas.version
+  db.dropNextReceipt()
+  await page.getByRole('textbox').fill('回执丢失')
+  await expect(page.getByLabel('画布保存状态')).toHaveText('保存失败')
+  await page.getByRole('textbox').fill('重连期间的新编辑')
+  await saved(page)
+  expect(db.canvas.version).toBe(version + 2)
+  expect(db.canvas.snapshot.nodes[0]?.data.prompt).toBe('重连期间的新编辑')
 })
 
 test('读取失败不创建空画布覆盖原数据，重连后正常恢复；失败任务可追踪', async ({ page }) => {

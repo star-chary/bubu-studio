@@ -50,9 +50,9 @@ JSONB 适合当前整张画布保存与恢复；若未来需要多人协同、�
 ```text
 编辑草稿 / 模型 / 引用、拖动节点、调整视口
  → 前端等待 600ms 无变化，或点击“保存”
- → PUT /api/canvases/:id { version, snapshot }
+ → 通过 /api/canvases/:id/ws 发送 save 消息，携带请求 ID、CSRF token、版本和快照
  → PostgreSQL 比较 version，一次更新快照并递增版本
- → 页面显示“画布已保存”
+ → 前端收到匹配的 saved 回执，所有编辑均确认后显示“画布已保存”
 
 刷新页面
  → 只从地址 ?canvas=<UUID> 读取画布 ID，无 ID 时进入首页
@@ -61,7 +61,9 @@ JSONB 适合当前整张画布保存与恢复；若未来需要多人协同、�
  → 用 OSS Object Key 预览素材，继续轮询任务
 ```
 
-保存请求串行执行，期间的新编辑会继续保存，不会倒序覆盖。两个页面持有相同旧版本时，仅一个保存成功，另一个收到 409 并停止覆盖，界面保留本地草稿，需复制需要的改动后刷新。数据库断开时显示保存失败，可点击“保存”重试；初次恢复失败会阻挡画布编辑，不会创建空画布覆盖旧内容。未保存编辑离开页面时使用浏览器离开提示，仍应以“画布已保存”为完成信号。
+保存请求串行执行，前一笔确认后再提交期间的新编辑。两个页面基于同一版本提交不同快照时，较晚提交的页面显示保存冲突，保留本地草稿。数据库断开时可点击“保存”重试。初次恢复失败会阻止编辑。离开页面前以“画布已保存”为完成信号。
+
+部署时先应用站点模板中画布 WebSocket 路由的 Nginx 转发配置，再发布声明 websocket 能力的后端和使用它的前端。本地开发由 Vite 的 /api 代理转发长连接。
 
 本地上传先保留即时预览，上传前确保节点已入库，上传成功后后端登记 `assets`。未上传完成就刷新，只能恢复节点占位并提示重新上传；仅保存画布不能保存浏览器本地文件。已存素材短暂预览失败不会删除持久化引用。
 
@@ -98,11 +100,12 @@ JSONB 适合当前整张画布保存与恢复；若未来需要多人协同、�
 
 | 接口 | 契约 |
 | --- | --- |
-| `GET /api/persistence/config` | `{ enabled }`，不返回数据库连接或凭据 |
+| `GET /api/persistence/config` | 返回 enabled 和 canvasSaveTransport。后端声明 websocket 时，当前页面通过长连接保存；旧版后端通过 PUT 保存。 |
 | `GET /api/canvases?limit=24&offset=0` | `{ canvases, hasMore }`；最近修改倒序，摘要含名称、节点数与布局，详见 canvas-library.md |
 | `POST /api/canvases` | `{ id: UUID, title?: string }`；幂等创建空画布，名称默认“未命名画布”，最多 80 字；返回 201 与画布 |
 | `GET /api/canvases/:id` | `id/title/version/snapshot/updatedAt/assets/tasks/results`，包含每节点最新资源、最新任务和最近成功结果 |
 | `PUT /api/canvases/:id` | `{ version, snapshot }`，返回新 `version`；过期版本返回 409 |
+| `GET /api/canvases/:id/ws` | 升级为同源 WebSocket。每笔写入复核会话与 CSRF token。连接中断后，前端携原版本重发待确认快照。如果数据库恰为下一版本且快照相同，直接返回已有版本，再处理后续编辑。 |
 | `POST /api/images/generations` | 原参数加必填 `taskId`，认证与归属校验后返回 202 与任务；数据库不可用时返回 503 |
 | `GET /api/tasks/:id` | 查询单个任务，未知 ID 返回 404 |
 | `GET /api/canvases/:id/tasks?limit=20&offset=0` | 返回 `{ tasks, hasMore }`，按创建时间倒序，limit 为 1～100 |

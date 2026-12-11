@@ -37,7 +37,7 @@ func NewRouter(generator imageGenerator, store AssetStore, db *persistence.Store
 	optimizer, _ := generator.(promptOptimizer)
 	router.POST("/api/prompts/optimize", promptOptimizationHandler(optimizer))
 	registerAssets(router, store, db)
-	registerPersistence(router, db, store)
+	registerPersistence(router, db, store, cfg)
 	registerCredits(router, db)
 	registerDonations(router, db)
 	registerPrompts(router, store, db)
