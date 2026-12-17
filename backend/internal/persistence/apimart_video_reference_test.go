@@ -2,7 +2,6 @@ package persistence
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"frame-space/backend/internal/ark"
@@ -50,16 +49,13 @@ func (f *multipleReferenceStorage) VideoReferenceURLsWithLimits(_ context.Contex
 func TestTwentySecondReferenceModelsAndCredits(t *testing.T) {
 	for _, tc := range []struct {
 		name, model, resolution string
-		motion                  bool
 		fail                    bool
 		points                  int64
 	}{
-		{"seedance25-480p", "seedance-2.5", "480p", false, false, 400},
-		{"seedance25-720p", "seedance-2.5", "720p", false, false, 896},
-		{"seedance25-1080p", "seedance-2.5", "1080p", false, false, 2208},
-		{"kling26", "kling-v2-6-motion-control", "", true, false, 198},
-		{"kling3", "kling-v3-motion-control", "", true, false, 356},
-		{"kling26-rejected", "kling-v2-6-motion-control", "", true, true, 198},
+		{"seedance25-480p", "seedance-2.5", "480p", false, 400},
+		{"seedance25-rejected", "seedance-2.5", "480p", true, 400},
+		{"seedance25-720p", "seedance-2.5", "720p", false, 896},
+		{"seedance25-1080p", "seedance-2.5", "1080p", false, 2208},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, in, id := videoFixture(t)
@@ -86,16 +82,8 @@ func TestTwentySecondReferenceModelsAndCredits(t *testing.T) {
 				t.Fatal(err)
 			}
 			in.Provider, in.Model, in.Mode, in.Prompt = ProviderAPIMart, tc.model, "reference", "参考动作生成视频"
-			in.References = []Reference{{NodeID: videoNodeID, AssetKey: video.Key, Kind: "video"}}
-			if tc.motion {
-				in.Parameters = map[string]any{"mode": "std"}
-				if _, err := db.QuoteCredits(ctx, testUserID, "video", in); !errors.Is(err, ErrInvalid) {
-					t.Fatalf("video-only motion input accepted: %v", err)
-				}
-				in.References = append([]Reference{{NodeID: promptSourceID, AssetKey: image.Key, Kind: "image"}}, in.References...)
-			} else {
-				in.Parameters = map[string]any{"size": "16:9", "resolution": tc.resolution, "duration": 20, "generate_audio": false}
-			}
+			in.References = []Reference{{NodeID: promptSourceID, AssetKey: image.Key, Kind: "image"}, {NodeID: videoNodeID, AssetKey: video.Key, Kind: "video"}}
+			in.Parameters = map[string]any{"size": "16:9", "resolution": tc.resolution, "duration": 20, "generate_audio": false}
 			quote, err := db.QuoteCredits(ctx, testUserID, "video", in)
 			if err != nil || quote.Points != tc.points {
 				t.Fatalf("quote: %+v %v", quote, err)
@@ -130,7 +118,7 @@ func TestTwentySecondReferenceModelsAndCredits(t *testing.T) {
 			if request.Model != tc.model || len(request.References) != len(in.References) || limits.APIMartModel != tc.model || limits.MaxMediaSeconds != 30 || limits.ExpectedVideoSeconds[video.Key] != 20 {
 				t.Fatalf("worker request=%+v preflight=%+v", request, limits)
 			}
-			if !tc.motion && request.Resolution != tc.resolution {
+			if request.Resolution != tc.resolution {
 				t.Fatalf("worker resolution = %q, want %q", request.Resolution, tc.resolution)
 			}
 		})

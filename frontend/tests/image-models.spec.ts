@@ -3,7 +3,7 @@ import { expect, test, addNodeViaContextMenu } from './setup'
 
 const lite = 'Doubao-Seedream-5.0-lite'
 const pro = 'Doubao-Seedream-5.0-pro'
-const gptImage = 'FLUX 3 Image（APIMart）'
+const seedream55 = 'Seedream 5.5（APIMart）'
 const seedreamPro = 'Z Image Turbo（APIMart）'
 const selector = (page: Page) => page.getByRole('button', { name: /^选择模型/ })
 
@@ -20,11 +20,12 @@ test('模型列表选择按节点保存，点击空白和 Esc 分层关闭', asy
   await expect(selector(page)).toContainText('选择模型')
   await selector(page).click()
   const menu = page.getByRole('listbox', { name: '图片模型' })
-  await expect(menu.getByRole('option')).toHaveCount(11)
+  await expect(menu.getByRole('option')).toHaveCount(8)
+  await expect(menu.getByRole('option', { name: /FLUX|Qwen/i })).toHaveCount(0)
   await expect(menu.getByRole('option', { name: lite, exact: true })).toBeVisible()
-  await expect(menu.getByRole('option', { name: gptImage, exact: true })).toBeVisible()
+  await expect(menu.getByRole('option', { name: seedream55, exact: true })).toBeVisible()
   await expect(menu.getByRole('option', { name: seedreamPro, exact: true })).toBeVisible()
-  await expect(menu.getByRole('option', { name: gptImage, exact: true })).toHaveText('FLUX 3 Image')
+  await expect(menu.getByRole('option', { name: seedream55, exact: true })).toHaveText('Seedream 5.5')
   expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual(16)
   await menu.getByRole('option', { name: pro, exact: true }).click()
   await expect(menu).toHaveCount(0)

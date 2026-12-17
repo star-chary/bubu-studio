@@ -260,15 +260,15 @@ test('Muse Video 参考图片超过 11 MiB 时不报价或提交', async ({ page
 test('统一三项功能按型号置灰，尚未接入的专用工作流型号不进入列表', async ({ page }) => {
   await setup(page)
   await page.getByRole('button', { name: /^选择视频模型/ }).click()
-  for (const name of ['MiniMax H3 Regeneration', 'Wan 2.7 VideoEdit']) {
+  for (const name of ['MiniMax H3 Regeneration', 'Wan 2.7 VideoEdit', 'Vidu Q4 Preview', 'Kling 2.6 Motion Control', 'Kling 3.0 Motion Control']) {
     await expect(page.getByRole('option', { name: `${name}（APIMart）`, exact: true })).toHaveCount(0)
   }
-  await page.getByRole('option', { name: 'Vidu Q4 Preview（APIMart）', exact: true }).click()
+  await page.getByRole('option', { name: 'FLUX 3 Video（APIMart）', exact: true }).click()
   await page.getByRole('button', { name: /^选择视频生成类型/ }).click()
   const menu = page.getByRole('listbox', { name: '视频生成模式' })
   await expect(menu.getByRole('option')).toHaveCount(3)
-  await expect(menu.getByRole('option', { name: /^文生视频/ })).toBeDisabled()
-  await expect(menu.getByRole('option', { name: /^全能参考/ })).toBeEnabled()
+  await expect(menu.getByRole('option', { name: /^文生视频/ })).toBeEnabled()
+  await expect(menu.getByRole('option', { name: /^全能参考/ })).toBeDisabled()
   await expect(menu.getByRole('option', { name: /^图生视频/ })).toBeEnabled()
   await menu.getByRole('option', { name: /^图生视频/ }).click()
   await expect(generate(page)).toBeDisabled()
@@ -306,38 +306,18 @@ for (const videoSize of [{ width: 1000, height: 450 }, { width: 2560, height: 14
   })
 }
 
-for (const [name, model] of [['Kling 2.6 Motion Control', 'kling-v2-6-motion-control'], ['Kling 3.0 Motion Control', 'kling-v3-motion-control']]) test(`${name} 需要人物图和 20 秒动作视频`, async ({ page }) => {
-  const state = await setup(page, 'mixed', 20)
-  await chooseModel(page, name!)
-  await editor(page).fill('Make the person follow the reference motion.')
-  await expect(page.getByRole('button', { name: /^选择视频生成类型，当前动作控制/ })).toBeVisible()
-  await expect(page.getByText(/动作控制需要 1 张人物参考图和 1 段参考视频/)).toBeVisible()
-  await expect(generate(page)).toBeDisabled()
-  expect(state.quotes()).toBe(0)
-  await page.getByRole('button', { name: '参考', exact: true }).click()
-  await page.getByRole('article', { name: '人物图片', exact: true }).click({ position: { x: 70, y: 60 } })
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog').locator('.prompt-reference.has-error')).toHaveCount(0)
-  await expect(page.getByText(/输出时长跟随视频/)).toBeVisible()
-  await expect(generate(page)).toBeEnabled()
-  await generate(page).click()
-  await expect.poll(() => state.submissions.length).toBe(1)
-  expect(state.submissions[0]).toMatchObject({ model, mode: 'reference', parameters: { mode: 'std' }, references: [{ nodeId: sourceID, assetKey: 'source', kind: 'video' }, { nodeId: imageID, assetKey: 'person', kind: 'image' }] })
-  expect(state.submissions[0]).not.toHaveProperty('duration')
-})
-
 test('切换模型保留兼容功能，不兼容时选择已支持的默认功能并保留素材草稿', async ({ page }) => {
   const state = await setup(page, 'image')
   await editor(page).fill('A geometric animation.')
-  await chooseModel(page, 'Kling 3.0 Turbo')
+  await chooseModel(page, 'Kling V4.5 Preview')
   await expect(page.getByRole('button', { name: /^选择视频生成类型，当前文生视频/ })).toBeVisible()
   await expect(page.getByLabel('已连接但本次不使用的参考素材')).toBeVisible()
   await page.getByRole('button', { name: /^选择视频生成类型/ }).click()
   await expect(page.getByRole('option', { name: /^全能参考/ })).toBeDisabled()
   await page.getByRole('option', { name: /^图生视频/ }).click()
-  await chooseModel(page, 'Vidu Q4 Preview')
+  await chooseModel(page, 'Kling 4.0')
   await expect(page.getByRole('button', { name: /^选择视频生成类型，当前图生视频/ })).toBeVisible()
-  await chooseModel(page, 'Grok Imagine Video 1.5')
+  await chooseModel(page, 'Muse Video')
   await expect(page.getByRole('button', { name: /^选择视频生成类型，当前文生视频/ })).toBeVisible()
   await expect(editor(page)).toHaveText('A geometric animation.')
   expect(state.canvas.snapshot.nodes[0]!.data.referenceIds).toEqual([sourceID])
@@ -391,7 +371,7 @@ test('实际时长无法确定的型号不出现在视频模型列表', async ({
 test('仅支持文生与图生的型号可使用首帧，不会被普通参考能力的限制误拦截', async ({ page }) => {
   const state = await setup(page, 'image')
   await editor(page).fill('The scene in the starting image moves gently.')
-  for (const name of ['Kling 3.0 Turbo', 'Vidu Q3 Pro']) {
+  for (const name of ['FLUX 3 Video', 'Kling V4.5 Preview']) {
     await chooseModel(page, name)
     await chooseMode(page, '图生视频')
     await page.getByRole('button', { name: '选为起始图片 参考图片', exact: true }).click()
@@ -400,5 +380,5 @@ test('仅支持文生与图生的型号可使用首帧，不会被普通参考�
   }
   await generate(page).click()
   await expect.poll(() => state.submissions.length).toBe(1)
-  expect(state.submissions[0]).toMatchObject({ model: 'viduq3-pro', mode: 'image', parameters: { duration: 5, resolution: '720p' }, references: [{ role: 'first_frame', kind: 'image', nodeId: sourceID }] })
+  expect(state.submissions[0]).toMatchObject({ model: 'kling-v4.5-preview', mode: 'image', parameters: { duration: 5, resolution: '1080p' }, references: [{ role: 'first_frame', kind: 'image', nodeId: sourceID }] })
 })

@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
+import billing from '../../backend/internal/apimart/billing_models.json' with { type: 'json' }
 import definitions from '../../backend/internal/apimart/video_models.json' with { type: 'json' }
 
 if (process.env.RUN_LIVE_APIMART_MODELS !== '1') throw new Error('Set RUN_LIVE_APIMART_MODELS=1 for live model acceptance.')
@@ -17,10 +18,7 @@ const waitLimit = 180_000
 const terminal = new Set(['succeeded', 'failed', 'interrupted', 'storage_failed'])
 const selectedModes = {
   'seedance-2.5': 'image', 'seedance-2.0-fast': 'reference', 'kling-v4': 'reference',
-  'kling-3.0-turbo': 'image', 'kling-v3-omni': 'reference', 'wan3.0-video-prime': 'image',
-  'MiniMax-H3': 'reference', 'MiniMax-H3-Max': 'image', 'happyhorse-1.0': 'image',
-  'viduq4-preview': 'image', 'grok-imagine-video-1.5': 'reference', 'flux-3-video': 'image',
-  'pixverse-v6': 'reference', 'veo3.1-fast-official': 'image', 'skyreels-v4-std': 'reference',
+  'wan3.0-video-prime': 'image', 'MiniMax-H3': 'reference', 'MiniMax-H3-Max': 'image', 'flux-3-video': 'image',
 }
 let report
 try {
@@ -75,7 +73,12 @@ function updateRecord(record, task) {
   }
 }
 try {
-  const models = definitions.filter((model) => model.generationEnabled)
+  const models = definitions.filter((model) => {
+    const record = report.models[model.modelId]
+    if (report.initialized && !record) return false
+    // Resume existing IDs even for retired models. Only active models can start a new job.
+    return !!record?.taskId || (model.generationEnabled && model.modelId in billing.videos)
+  })
   if (!report.initialized) {
     const email = `video-models-${randomUUID().slice(0, 8)}@example.test`
     const password = `Aa9!${randomBytes(9).toString('base64url')}`

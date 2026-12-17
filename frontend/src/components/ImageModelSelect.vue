@@ -38,6 +38,7 @@ const apimartOptions = computed<PickOption[]>(() => catalogModelsFor(props.categ
 })))
 // 保留方舟视频定义供历史节点回显，但新选择列表只展示中转站视频模型。
 const options = computed(() => [...(props.category === 'image' ? arkOptions.value : []), ...apimartOptions.value])
+const showSearch = computed(() => options.value.length >= 8)
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (!q) return options.value
@@ -72,7 +73,7 @@ async function showMenu() {
   await nextTick()
   positionMenu()
   query.value = ''
-  if (options.value.length > 8) search.value?.focus({ preventScroll: true })
+  if (showSearch.value) search.value?.focus({ preventScroll: true })
   else focusOption(Math.max(0, filtered.value.findIndex((option) => option.modelId === props.modelValue)))
 }
 function closeMenu(restoreFocus = false) {
@@ -130,7 +131,7 @@ defineExpose({ close: closeMenu })
       <svg class="model-chevron" viewBox="0 0 16 16" aria-hidden="true"><path :d="open ? 'm4 10 4-4 4 4' : 'm4 6 4 4 4-4'" /></svg>
     </button>
     <div v-if="open" :id="menuId" ref="menu" class="model-menu" :style="menuStyle" role="listbox" :aria-label="listLabel">
-      <div v-if="options.length > 8" class="model-search">
+      <div v-if="showSearch" class="model-search">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></svg>
         <input ref="search" v-model="query" type="search" :aria-label="`搜索${listLabel}`" placeholder="搜索模型名称或 ID" @input="focusedIndex = 0" />
       </div>

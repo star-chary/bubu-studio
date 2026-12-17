@@ -44,8 +44,13 @@ async function parameters(page: Page, kind: 'image' | 'video') {
 }
 
 test('固定清单只包含采纳的主力与候选，基础参数都有文档来源和合法初值', () => {
-  expect(catalogModelsFor('image')).toHaveLength(9)
-  expect(catalogModelsFor('video')).toHaveLength(25)
+  expect(catalogModelsFor('image').map((m) => m.modelId)).toEqual([
+    'seedream-5-5', 'muse-image-ext', 'seedream-5-0-lite', 'seedream-5-0-pro', 'gemini-nano-banana-2.1', 'z-image-turbo',
+  ])
+  expect(catalogModelsFor('video').map((m) => m.modelId)).toEqual([
+    'muse-video-ext', 'seedance-2.5', 'seedance-2.0', 'seedance-2.0-fast', 'kling-v4.5-preview', 'kling-v4',
+    'wan3.0-video', 'wan3.0-video-prime', 'MiniMax-H3', 'MiniMax-H3-Max', 'flux-3-video',
+  ])
   expect(new Set(STATIC_MODELS.map((model) => model.optionId)).size).toBe(STATIC_MODELS.length)
   expect(STATIC_MODELS.filter((model) => model.modelId === 'midjourney').map((model) => model.optionId)).toEqual([
     'midjourney-8.2', 'midjourney-8.1', 'midjourney-7', 'midjourney-niji7',
@@ -53,7 +58,7 @@ test('固定清单只包含采纳的主力与候选，基础参数都有文档�
   for (const obsolete of ['dall-e-3', 'gpt-image-1', 'seedance-1-5-pro', 'MiniMax-H3-Context-IR']) {
     expect(STATIC_MODELS.some((model) => model.modelId === obsolete)).toBe(false)
   }
-  expect(catalogModelFor('grok-imagine-video-1.5', 'video')?.group).toBe('primary')
+  expect(catalogModelFor('grok-imagine-video-1.5', 'video')?.generationEnabled).toBe(false)
   for (const model of STATIC_MODELS) {
     expect(model.document).toMatch(/^https:\/\/docs\.apimart\.ai\//)
     expect(catalogModelsFor(model.category).some((item) => item.optionId === model.optionId)).toBe(model.generationEnabled)
@@ -119,7 +124,7 @@ test('初次打开与过期缓存均不请求目录，所有固定型号都能�
       await expect(dialog.locator('details')).toHaveCount(0)
       await expect(dialog).not.toContainText('可选范围未提供')
       await expect(dialog).not.toContainText('更多设置')
-      if (['seedance-2.5', 'midjourney-8.2', 'gpt-image-2.5-flare', 'kling-v3', 'grok-imagine-video-1.5'].includes(model.optionId)) {
+      if (['seedance-2.5', 'kling-v4.5-preview', 'kling-v4', 'flux-3-video'].includes(model.optionId)) {
         await dialog.screenshot({ path: info.outputPath(`${model.optionId}.png`) })
       }
       await page.keyboard.press('Escape')
@@ -174,7 +179,7 @@ test('历史基础字段别名能回显，编辑只替换该项，未展示高�
   expect(db.forbidden()).toBe(0)
 })
 
-test('生成数量保持整数，固定数量只读，原生 mode 和音频字段正确保存', async ({ page }) => {
+test('生成数量保持整数，固定数量只读，清晰度和音频字段正确保存', async ({ page }) => {
   const image = await setupCanvas(page, 'image')
   await choose(page, 'seedream-5-0-lite')
   let dialog = await parameters(page, 'image')
@@ -189,12 +194,12 @@ test('生成数量保持整数，固定数量只读，原生 mode 和音频字�
   await page.getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
   const video = await setupCanvas(page, 'video')
-  await choose(page, 'kling-v3')
+  await choose(page, 'seedance-2.5')
   dialog = await parameters(page, 'video')
-  await dialog.getByRole('radio', { name: '1080P', exact: true }).check()
-  await dialog.getByRole('checkbox', { name: '生成音频', exact: true }).check()
-  await expect.poll(() => video.selection().parameters.mode).toBe('pro')
-  await expect.poll(() => video.selection().parameters.audio).toBe(true)
+  await dialog.getByRole('radio', { name: '1080p', exact: true }).check()
+  await dialog.getByRole('checkbox', { name: '生成音频', exact: true }).uncheck()
+  await expect.poll(() => video.selection().parameters.resolution).toBe('1080p')
+  await expect.poll(() => video.selection().parameters.generate_audio).toBe(false)
   await page.keyboard.press('Escape')
   await choose(page, 'kling-v4')
   dialog = await parameters(page, 'video')
@@ -202,23 +207,23 @@ test('生成数量保持整数，固定数量只读，原生 mode 和音频字�
   await expect(dialog.getByRole('checkbox', { name: '生成音频', exact: true })).toBeDisabled()
 })
 
-test('清晰度改变会调整不兼容时长，模型不支持的时长控件不展示', async ({ page }) => {
-  const db = await setupCanvas(page, 'video')
-  await choose(page, 'veo3.1-quality-official')
-  let dialog = await parameters(page, 'video')
-  await expect(dialog.getByRole('group', { name: '生成数量', exact: true })).toContainText('1个')
-  await expect(dialog.getByRole('group', { name: '生成数量', exact: true }).getByRole('radio')).toHaveCount(0)
-  await dialog.getByRole('group', { name: '视频时长', exact: true }).getByRole('radio', { name: '4s' }).check()
-  await expect.poll(() => db.selection().parameters.duration).toBe(4)
-  await dialog.getByRole('radio', { name: '4K', exact: true }).check()
-  await expect.poll(() => db.selection().parameters.duration).toBe(8)
-  await expect(dialog.getByRole('group', { name: '视频时长', exact: true }).getByRole('radio')).toHaveCount(1)
-  await page.keyboard.press('Escape')
-  await selector(page).click()
-  await expect(page.locator('[data-model-option="gemini-omni-1.1-flash"]')).toHaveCount(0)
-  await page.keyboard.press('Escape')
-  expect(db.forbidden()).toBe(0)
-})
+for (const [kind, modelId] of [['video', 'veo3.1-quality-official'], ['video', 'kling-v3'], ['image', 'flux-3-image'], ['image', 'qwen-image-3.0-pro']] as const) {
+  test(`下架的 ${modelId} 保留旧草稿，无法重新选择、报价或生成`, async ({ page }) => {
+    const original: ModelSelection = { provider: 'apimart', modelId, parameters: { custom: 'keep' } }
+    const db = await setupCanvas(page, kind, original)
+    await selector(page).click()
+    await expect(page.locator(`[data-model-option="${modelId}"]`)).toHaveCount(0)
+    await expect(page.getByRole('listbox').getByRole('status')).toContainText('历史模型')
+    await page.keyboard.press('Escape')
+    await page.getByRole('textbox', { name: /提示词$/ }).fill('保留原稿')
+    await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+    await page.reload()
+    await page.getByRole('article', { name: '测试节点', exact: true }).click({ position: { x: 70, y: 80 } })
+    await expect(page.getByRole('button', { name: '生成暂未接入' })).toBeDisabled()
+    expect(db.selection()).toEqual(original)
+    expect(db.forbidden()).toBe(0)
+  })
+}
 
 test('已过滤历史型号保留原始选择和复杂参数，列表无法重新选入且不会误走方舟', async ({ page }) => {
   const original: ModelSelection = { provider: 'apimart', modelId: 'gpt-image-1', parameters: { quality: 'high', size: '1024x1024', old: { keep: [1, 2] } } }

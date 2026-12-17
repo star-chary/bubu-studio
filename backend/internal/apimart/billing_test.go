@@ -7,6 +7,35 @@ import (
 	"frame-space/backend/internal/ark"
 )
 
+func TestRetiredModelsCannotBeQuoted(t *testing.T) {
+	for kind, ids := range map[string][]string{
+		"image": {"flux-3-image", "flux-3-image-klein", "qwen-image-3.0-pro"},
+		"video": {"kling-v2-6-motion-control",
+			"kling-v3-motion-control",
+			"kling-3.0-turbo",
+			"kling-v3",
+			"kling-v3-omni",
+			"happyhorse-1.1",
+			"happyhorse-1.0",
+			"viduq4-preview",
+			"viduq3-pro",
+			"grok-imagine-video-1.5",
+			"pixverse-v6",
+			"veo3.1-quality-official",
+			"veo3.1-fast-official",
+			"skyreels-v4-std"},
+	} {
+		for _, id := range ids {
+			if Billable(kind, id) {
+				t.Errorf("retired %s model %s still billable", kind, id)
+			}
+		}
+	}
+	if !Billable("video", "flux-3-video") || !Billable("video", "kling-v4") || !Billable("video", "kling-v4.5-preview") {
+		t.Fatal("retained video models must stay billable")
+	}
+}
+
 func TestFixedCreditsPricingExamples(t *testing.T) {
 	for _, tc := range []struct {
 		kind, model, resolution string
@@ -30,25 +59,18 @@ func TestFixedCreditsPricingExamples(t *testing.T) {
 		{"image", "gemini-nano-banana-2.1", "4K", 0, false, 0, 16},
 		{"image", "seedream-5-0-pro", "2K", 0, false, 1, 12},
 		{"image", "seedream-5-0-pro", "2K", 0, false, 10, 14},
-		{"image", "qwen-image-3.0-pro", "1K", 0, false, 0, 6},
-		{"image", "qwen-image-3.0-pro", "1K", 0, false, 3, 8},
-		{"image", "flux-3-image", "4k", 0, false, 10, 84},
-		{"video", "kling-v3", "std", 5, false, 0, 60},
 		{"video", "kling-v4.5-preview", "480p", 3, true, 0, 28},
 		{"video", "kling-v4.5-preview", "480p", 45, true, 1, 412},
 		{"video", "kling-v4.5-preview", "1080p", 5, true, 1, 172},
 		{"video", "kling-v4.5-preview", "1080p", 45, true, 0, 1544},
 		{"video", "muse-video-ext", "720p", 10, true, 0, 6},
 		{"video", "muse-video-ext", "720p", 10, true, 9, 6},
-		{"video", "kling-v3", "std", 5, true, 0, 88},
 		{"video", "MiniMax-H3", "768P", 5, false, 5, 50},
 		{"video", "MiniMax-H3", "768P", 5, false, 6, 54},
 		{"video", "wan3.0-video", "720P", 5, false, 0, 58},
 		{"video", "seedance-2.5", "480p", 20, false, 0, 334},
 		{"video", "seedance-2.5", "720p", 5, false, 0, 188},
 		{"video", "seedance-2.5", "1080p", 5, true, 0, 462},
-		{"video", "kling-v2-6-motion-control", "std", 20, false, 1, 198},
-		{"video", "kling-v3-motion-control", "std", 20, false, 1, 356},
 	} {
 		t.Run(fmt.Sprintf("%s/%s/%s/%d/%t/%d", tc.kind, tc.model, tc.resolution, tc.duration, tc.audio, tc.references), func(t *testing.T) {
 			points, ok := FixedCredits(tc.kind, tc.model, tc.resolution, tc.duration, tc.audio, tc.references)
@@ -65,7 +87,6 @@ func TestFixedCreditsPricingExamples(t *testing.T) {
 		{"image", "midjourney", "1K", 0},
 		{"image", "muse-image-ext", "1K", 0},
 		{"video", "wan3.0-video", "720P", -1},
-		{"video", "kling-v3", "unknown", 5},
 		{"video", "kling-v4.5-preview", "720p", 5},
 		{"video", "kling-v4.5-preview", "480p", 46},
 		{"video", "kling-v4", "720p", 31},

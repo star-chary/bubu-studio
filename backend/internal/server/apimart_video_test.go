@@ -168,7 +168,7 @@ func TestSeedance25HighResolutionHTTPQuoteAndSubmit(t *testing.T) {
 	}
 }
 
-func TestMotionControlHTTPQuoteAndSubmitWithoutDuration(t *testing.T) {
+func TestRetiredMotionControlRejectsQuoteAndStaleSubmission(t *testing.T) {
 	db := authDB(t)
 	h := NewRouter(nil, &creditTestStorage{}, db) // No worker or provider call.
 	owner := signIn(t, h, "motion-video@example.test", "motion-pass1")
@@ -194,16 +194,23 @@ func TestMotionControlHTTPQuoteAndSubmitWithoutDuration(t *testing.T) {
 		"parameters": map[string]any{"mode": "std"},
 		"references": []persistence.Reference{{NodeID: imageID, AssetKey: "person", Kind: "image"}, {NodeID: videoID, AssetKey: "motion", Kind: "video"}},
 	}
-	quote := quoteAPIMart(t, h, owner, "video", body)
-	if quote.Points != 198 {
-		t.Fatalf("20-second motion quote = %d, want 198", quote.Points)
-	}
-	body["acceptedPoints"], body["priceVersion"] = quote.Points, quote.PriceVersion
+	body["kind"] = "video"
+	assertStatus(t, authRequest(h, owner, http.MethodPost, "/api/credits/quote", body, nil), 400)
+	delete(body, "kind")
+	body["acceptedPoints"], body["priceVersion"] = 198, "apimart-2026-12-17-v8"
 	w := authRequest(h, owner, http.MethodPost, "/api/videos/generations", body, nil)
-	assertStatus(t, w, 202)
-	var task persistence.Task
-	if json.Unmarshal(w.Body.Bytes(), &task) != nil || task.Input.Duration != 0 || task.Input.Resolution != "std" || task.CreditStatus != "reserved" || task.CreditPoints != 198 {
-		t.Fatalf("unexpected motion task: %s", w.Body.String())
+	assertStatus(t, w, 400)
+	var response struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.Error.Code != "MODEL_GENERATION_NOT_ENABLED" {
+		t.Fatalf("unexpected rejection: %s", w.Body.String())
+	}
+	var count int
+	if err := db.Pool.QueryRow(t.Context(), `SELECT count(*) FROM generation_tasks`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("retired model created tasks: %d %v", count, err)
 	}
 }
 

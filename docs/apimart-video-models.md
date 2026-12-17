@@ -1,5 +1,7 @@
 # 中转站视频模型与功能接入
 
+2026-12-17 模型精简后保留 11 个视频型号，可灵系列保留 Kling V4.5 Preview 和 Kling 4.0。下文旧的接入和验收记录用于查阅历史兼容行为。当前可选型号以[固定积分报价](./apimart-fixed-credits.md)为准。
+
 2026-12-17 新增 [Kling V4.5 Preview](https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation)。支持文生视频和单张起始图生成，固定有声，可选 480p / 1080p 和 3–45 秒。平台暂未提供尾帧选择。凡供应商请求会省略图生比例的模型，画布在图生模式下隐藏比例控件，切回文生时保留原选项。积分示例见[固定积分报价](./apimart-fixed-credits.md)。本次未提交真实付费生成任务。
 
 2026-11-07 发布 `20261107T154138Z`：Seedance 2.5 增加 720p / 1080p 选项及相应固定积分报价，具体规则与验证见 [参考视频接入](./apimart-video-reference.md)。

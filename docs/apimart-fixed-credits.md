@@ -1,5 +1,9 @@
 # APIMart 固定积分报价
 
+2026-12-17 价格版本更新为 `apimart-2026-12-17-v9`，保留型号的单价不变。下架 Kling 2.6 和 3.x 系列、Vidu、SkyReels、HappyHorse、Veo、PixVerse、Grok 的视频型号，以及 Qwen 和 FLUX 的图片型号。FLUX 3 Video 和提示词优化使用的 Qwen 文本模型继续使用。
+
+画布菜单、MCP 可选型号以及新任务报价均按 `billing_models.json` 过滤。保留原型号定义以兼容历史草稿和已有任务。下架前取得的报价不能用于新建任务，旧画布需要重新选择可用型号才能再次生成。以下注明日期的历史发布记录只描述当时状态。
+
 2026-12-17 新增 Kling V4.5 Preview，价格版本为 `apimart-2026-12-17-v8`。按 [APIMart 模型价格页](https://apimart.ai/model/kling-v4-5-preview) 的黄金价数据，480p 每秒 0.0529416 美元，1080p 每秒 0.1985296 美元。文生和首帧图生同价，固定有声。按整段时长计算后统一取整。报价上限读取模型的时长配置，允许该型号生成 3–45 秒视频。旧任务保留原报价，真实供应商账单尚未核对。
 
 2026-11-11 Seedream 5.5 `seedream-5-5` 已随 `20261111T101845Z` 发布，价格版本为 `apimart-2026-11-11-v7`。APIMart 只读价格接口的黄金价快照为 1K / 1.5K 每张 0.013 美元、2K 每张 0.02275 美元，参考图从第一张起每张增加 0.0052 美元；平台按既有公式换算并冻结固定积分。供应商最终按实际输出像素及参考图数量结算，真实账单尚未核对。
@@ -28,9 +32,9 @@
 
 这相当于在假定 20 积分对应 1 元成本的尺度上乘 1.2 并向上取偶数。积分当前只是测试单位，尚未定义售价或充值，所以不能据此声称已经实现固定利润。换算使用整数计算，避免浮点金额边界误差。价格表不会自动联网更新：供应商价格或支持的计费条件改变时，先核对后更新价格表并更换版本；已有任务始终保留原积分与版本。
 
-线上开放 9 个 APIMart 图片模型。Muse Image 按张计价且无清晰度选项。Seedream 5.5 的参考图从第一张起按张计；Seedream Pro 的第一张参考图免费，之后按张计；Qwen Pro 的参考图按张计。其他开放图片模型按所选清晰度的单张价格核算。除 Nano 的 2 / 4 张外，多张生成按独立单图任务提交，页面显示单张积分乘张数的总额；中途余额或报价变化时，可能只提交成功一部分，并停止后续提交。Nano 批量一次冻结总额并提交一次供应商任务。
+当前开放 6 个 APIMart 图片选项，分别为 Seedream 5.5、Muse Image、Seedream 5.0 Lite、Seedream 5.0 Pro、Nano Banana 2.1 和 Z Image Turbo。Muse Image 按张计价。Seedream 5.5 从第一张参考图起计价，Seedream Pro 从第二张参考图起计价。其他开放图片模型按所选清晰度的单张价格核算。除 Nano 的 2 / 4 张外，多张生成按独立单图任务提交，页面显示单张积分乘张数的总额；中途余额或报价变化时，可能只提交成功一部分，并停止后续提交。Nano 批量一次冻结总额并提交一次供应商任务。
 
-当前开放 25 个视频模型：Muse Video、Seedance 2.5 / 2.0 / 2.0 Fast、Kling V4.5 Preview / V4 / 3.0 Turbo / V3 / V3 Omni / 2.6 Motion Control / 3.0 Motion Control、Wan 3.0 / Prime、MiniMax H3 / H3 Max、HappyHorse 1.0 / 1.1、Vidu Q4 Preview / Q3 Pro、Grok Imagine Video 1.5、FLUX 3 Video、PixVerse V6、Veo 3.1 Quality / Fast Official 和 SkyReels V4 Std。除 Muse Video 按次计价外，普通视频按已开放的清晰度、明确指定的秒数、声音档位计算；MiniMax 与 Grok 的参考图片按价格表计入。Seedance 视频参考和 Kling 动作控制按[参考视频接入](./apimart-video-reference.md)计价。Wan 的自动时长不供新任务选择，后端也不接受自动时长的固定报价；APIMart 参考音频仍未开放。
+当前开放 11 个视频模型，包括 Muse Video、Seedance 2.5 / 2.0 / 2.0 Fast、Kling V4.5 Preview / 4.0、Wan 3.0 / Prime、MiniMax H3 / H3 Max 和 FLUX 3 Video。Muse Video 按次计价，其他视频按已开放的清晰度和指定时长报价。MiniMax 的参考图片按价格表计入。Seedance 视频参考按[参考视频接入](./apimart-video-reference.md)计价。Wan 不开放自动时长。APIMart 参考音频仍未开放。
 
 报价例子（黄金价快照和上述换算假设）：
 
@@ -45,14 +49,10 @@
 | Nano Banana 2.1 官方版，2K，2 张；4K，4 张 | 16；64 |
 | Seedream 5.0 Lite，2K，1 张 | 6 |
 | Seedream 5.0 Lite，4K，2 张 | 12 |
-| FLUX 3 Image Klein，2K／4K，各 1 张 | 2／6 |
-| Qwen Image 3.0 Pro，1K，0／3 张参考图 | 6／8 |
 | Seedance 2.0，720p，5 秒，无参考视频 | 124 |
 | Seedance 2.5，480p，20 秒参考视频 + 20 秒输出 | 400 |
 | Kling V4.5 Preview，480p / 1080p，5 秒 | 46 / 172 |
 | Kling V4.5 Preview，480p / 1080p，45 秒 | 412 / 1544 |
-| Kling 2.6 / 3.0 Motion Control，720p，20 秒参考视频 | 198／356 |
-| PixVerse V6，720p，5 秒，无声／有声 | 28／36 |
 
 分辨率不一定导致价格变化：例如 Seedream 5.0 Lite 的 2K、3K、4K 在本次价格快照中同价。对于独立单图任务，参考素材费用按各任务分别计入。
 
