@@ -94,6 +94,17 @@ func VideoDefinitions() []VideoModelDefinition {
 
 func (m VideoModelDefinition) Supports(mode string) bool { return slices.Contains(m.Modes, mode) }
 
+// MaxDuration keeps the quote and task limits in sync with the duration slider.
+// Fixed, enumerated and reference-driven durations are validated separately.
+func (m VideoModelDefinition) MaxDuration() int {
+	for _, p := range m.Parameters {
+		if p.Role == "duration" && p.Maximum != nil {
+			return int(*p.Maximum)
+		}
+	}
+	return 30
+}
+
 // ParameterValue resolves the aliases used by saved canvas drafts. Image ratio
 // aliases are defined by the frontend catalog rather than the provider JSON.
 func ParameterValue(parameter VideoParameter, values map[string]any) (any, bool) {

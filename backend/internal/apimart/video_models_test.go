@@ -14,6 +14,7 @@ func TestDocumentedVideoModesUseCorrectImageSemantics(t *testing.T) {
 		{"seedance-2.5", "tri", "image_urls", "", "image_with_roles"},
 		{"seedance-2.0", "tri", "image_with_roles", "reference_image", "image_with_roles"},
 		{"seedance-2.0-fast", "tri", "image_with_roles", "reference_image", "image_with_roles"},
+		{"kling-v4.5-preview", "ti", "", "", "first_frame_image"},
 		{"kling-v4", "tri", "image_urls", "", "first_frame_image"},
 		{"kling-3.0-turbo", "ti", "", "", "first_frame_image"},
 		{"kling-v3", "ti", "", "", "image_urls"},
@@ -90,6 +91,25 @@ func TestDocumentedVideoModesUseCorrectImageSemantics(t *testing.T) {
 	}
 }
 
+func TestKling45PreviewPayload(t *testing.T) {
+	in := ark.VideoRequest{Model: "kling-v4.5-preview", Mode: "text", Prompt: "A paper boat", Parameters: map[string]any{}}
+	payload, ok := videoPayload(in)
+	if !ok || !sameValue(payload, map[string]any{
+		"model": in.Model, "prompt": in.Prompt, "duration": 5, "resolution": "1080p", "aspect_ratio": "16:9",
+	}) {
+		t.Fatalf("unexpected text defaults: %+v", payload)
+	}
+	in.Parameters = map[string]any{"duration": 45, "resolution": "480p", "aspect_ratio": "3:4", "audio": true}
+	in.Mode = "image"
+	in.References = []ark.VideoReference{{Kind: "image", URL: "https://assets.example.test/boat.png"}}
+	payload, ok = videoPayload(in)
+	if !ok || !sameValue(payload, map[string]any{
+		"model": in.Model, "prompt": in.Prompt, "duration": 45, "resolution": "480p", "first_frame_image": in.References[0].URL,
+	}) {
+		t.Fatalf("unexpected first-frame payload: %+v", payload)
+	}
+}
+
 func TestNativeVideoParametersRejectUnopenedCapabilities(t *testing.T) {
 	cases := []struct {
 		model, mode string
@@ -100,6 +120,11 @@ func TestNativeVideoParametersRejectUnopenedCapabilities(t *testing.T) {
 		{"seedance-2.5", "text", map[string]any{"duration": 5.5}},
 		{"seedance-2.5", "text", map[string]any{"generate_audio": "false"}},
 		{"kling-v3", "text", map[string]any{"mode": "1080p"}},
+		{"kling-v4.5-preview", "text", map[string]any{"duration": 2}},
+		{"kling-v4.5-preview", "text", map[string]any{"duration": 46}},
+		{"kling-v4.5-preview", "text", map[string]any{"resolution": "720p"}},
+		{"kling-v4.5-preview", "text", map[string]any{"aspect_ratio": "auto"}},
+		{"kling-v4.5-preview", "text", map[string]any{"audio": false}},
 		{"veo3.1-quality-official", "text", map[string]any{"resolution": "4K", "duration": 4}},
 		{"veo3.1-quality-official", "text", map[string]any{"sample_count": 4}},
 		{"viduq4-preview", "text", map[string]any{}},

@@ -183,6 +183,13 @@
 - 视频时长：`duration`；4-15 秒；初值 `5`。
 - 生成音频：`generate_audio`；true / false；初值 `true`。
 
+### Kling V4.5 Preview
+
+- [APIMart 模型文档](https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation) 对应常用型号 `kling-v4.5-preview`。
+- 文生视频的 `aspect_ratio` 支持 16:9、9:16、1:1、4:3、3:4、21:9，默认 16:9。图生视频使用 `first_frame_image` 并省略比例。
+- `resolution` 可选 480p 或 1080p，默认 1080p。`duration` 可选 3–45 整秒，默认 5 秒。
+- 音频始终开启。平台记录固定值，向供应商提交时省略 `audio`。
+
 ### Kling 4.0
 
 - 分组：常用；选项：`kling-v4`；上游型号：`kling-v4`。

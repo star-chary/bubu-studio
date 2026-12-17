@@ -15,6 +15,7 @@ export interface APIMartVideoDefinition {
   maxReferenceVideos?: number
   maxReferenceVideoSeconds?: number
   motionControl?: boolean
+  omitImageRatio?: boolean
   parameters: CatalogParameter[]
   imageParameters?: Record<string, unknown>
 }

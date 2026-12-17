@@ -45,7 +45,7 @@ async function parameters(page: Page, kind: 'image' | 'video') {
 
 test('固定清单只包含采纳的主力与候选，基础参数都有文档来源和合法初值', () => {
   expect(catalogModelsFor('image')).toHaveLength(9)
-  expect(catalogModelsFor('video')).toHaveLength(24)
+  expect(catalogModelsFor('video')).toHaveLength(25)
   expect(new Set(STATIC_MODELS.map((model) => model.optionId)).size).toBe(STATIC_MODELS.length)
   expect(STATIC_MODELS.filter((model) => model.modelId === 'midjourney').map((model) => model.optionId)).toEqual([
     'midjourney-8.2', 'midjourney-8.1', 'midjourney-7', 'midjourney-niji7',
@@ -124,6 +124,9 @@ test('初次打开与过期缓存均不请求目录，所有固定型号都能�
       }
       await page.keyboard.press('Escape')
     }
+    // Finish this fixture's autosave before the next fixture reuses its canvas URL.
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
     expect(db.forbidden()).toBe(0)
   }
 })

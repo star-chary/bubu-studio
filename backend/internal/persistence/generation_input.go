@@ -138,7 +138,7 @@ func videoSpec(in Input) (ark.VideoModelSpec, bool) {
 		if in.Mode == "reference" && m.MaxReferenceVideos > 0 {
 			maxVideos, maxSeconds = m.MaxReferenceVideos, m.MaxReferenceVideoSeconds
 		}
-		return ark.VideoModelSpec{MaxDuration: 30, MaxImages: m.ReferenceLimit(in.Mode), MaxVideos: maxVideos, MaxReferenceSeconds: maxSeconds}, ok && m.Supports(in.Mode)
+		return ark.VideoModelSpec{MaxDuration: m.MaxDuration(), MaxImages: m.ReferenceLimit(in.Mode), MaxVideos: maxVideos, MaxReferenceSeconds: maxSeconds}, ok && m.Supports(in.Mode)
 	}
 	if in.Provider != "" && in.Provider != "ark" {
 		return ark.VideoModelSpec{}, false

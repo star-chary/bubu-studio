@@ -104,6 +104,38 @@ func TestMuseVideoHTTPQuoteReferenceLimitAndReservation(t *testing.T) {
 	}
 }
 
+func TestKling45PreviewLongVideoQuoteAndReservation(t *testing.T) {
+	db := authDB(t)
+	h := NewRouter(nil, &creditTestStorage{}, db)
+	owner := signIn(t, h, "kling45@example.test", "video-pass1")
+	if err := db.GrantCredits(t.Context(), owner.session.User.ID, 2000, "kling45-test"); err != nil {
+		t.Fatal(err)
+	}
+	const model = "kling-v4.5-preview"
+	canvasID, nodeID := identity.ID(), identity.ID()
+	assertStatus(t, authRequest(h, owner, http.MethodPost, "/api/canvases", map[string]string{"id": canvasID}, nil), 201)
+	params := map[string]any{"aspect_ratio": "3:4", "resolution": "1080p", "duration": 45, "audio": true}
+	snapshot := persistence.Snapshot{Nodes: []persistence.Node{
+		{ID: nodeID, Data: persistence.NodeData{Kind: "video", Name: "Kling", VideoMode: "text", ModelSelection: &persistence.ModelSelection{Provider: "apimart", ModelID: model, Parameters: params}}},
+	}, Viewport: persistence.Viewport{Zoom: 1}}
+	assertStatus(t, authRequest(h, owner, http.MethodPut, "/api/canvases/"+canvasID, map[string]any{"version": 0, "snapshot": snapshot}, nil), 200)
+	body := map[string]any{
+		"taskId": identity.ID(), "canvasId": canvasID, "nodeId": nodeID, "provider": "apimart",
+		"model": model, "mode": "text", "prompt": "A paper boat", "parameters": params,
+	}
+	quote := quoteAPIMart(t, h, owner, "video", body)
+	if quote.Points != 1544 {
+		t.Fatalf("45-second quote: %+v", quote)
+	}
+	body["acceptedPoints"], body["priceVersion"] = quote.Points, quote.PriceVersion
+	w := authRequest(h, owner, http.MethodPost, "/api/videos/generations", body, nil)
+	assertStatus(t, w, 202)
+	var task persistence.Task
+	if json.Unmarshal(w.Body.Bytes(), &task) != nil || task.Input.Duration != 45 || task.Input.GenerateAudio == nil || !*task.Input.GenerateAudio || task.CreditStatus != "reserved" || task.CreditPoints != quote.Points {
+		t.Fatalf("unexpected task: %s", w.Body.String())
+	}
+}
+
 func TestSeedance25HighResolutionHTTPQuoteAndSubmit(t *testing.T) {
 	for _, tc := range []struct {
 		resolution string

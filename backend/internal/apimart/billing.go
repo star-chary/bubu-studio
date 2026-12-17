@@ -63,10 +63,14 @@ func FixedCredits(kind, model, resolution string, duration int, audio bool, refe
 		entry, ok = billing.Images[model]
 	case "video":
 		entry, ok = billing.Videos[model]
+		definition, defined := VideoDefinition(model)
+		if !defined || duration <= 0 || duration > definition.MaxDuration() {
+			return 0, false
+		}
 	default:
 		return 0, false
 	}
-	if !ok || references < 0 || references > 50 || (kind == "video" && (duration <= 0 || duration > 30)) {
+	if !ok || references < 0 || references > 50 {
 		return 0, false
 	}
 	rates := entry.Rates
@@ -97,7 +101,7 @@ func FixedCredits(kind, model, resolution string, duration int, audio bool, refe
 func FixedVideoReferenceCredits(model, resolution string, duration, inputSeconds int) (int64, bool) {
 	entry, ok := billing.Videos[model]
 	definition, defined := VideoDefinition(model)
-	if !ok || !defined || duration <= 0 || duration > 30 || inputSeconds <= 0 || float64(inputSeconds) > definition.MaxReferenceVideoSeconds {
+	if !ok || !defined || duration <= 0 || duration > definition.MaxDuration() || inputSeconds <= 0 || float64(inputSeconds) > definition.MaxReferenceVideoSeconds {
 		return 0, false
 	}
 	rate := entry.VideoInputRates[strings.ToUpper(resolution)]

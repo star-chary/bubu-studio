@@ -34,6 +34,10 @@ func TestFixedCreditsPricingExamples(t *testing.T) {
 		{"image", "qwen-image-3.0-pro", "1K", 0, false, 3, 8},
 		{"image", "flux-3-image", "4k", 0, false, 10, 84},
 		{"video", "kling-v3", "std", 5, false, 0, 60},
+		{"video", "kling-v4.5-preview", "480p", 3, true, 0, 28},
+		{"video", "kling-v4.5-preview", "480p", 45, true, 1, 412},
+		{"video", "kling-v4.5-preview", "1080p", 5, true, 1, 172},
+		{"video", "kling-v4.5-preview", "1080p", 45, true, 0, 1544},
 		{"video", "muse-video-ext", "720p", 10, true, 0, 6},
 		{"video", "muse-video-ext", "720p", 10, true, 9, 6},
 		{"video", "kling-v3", "std", 5, true, 0, 88},
@@ -62,6 +66,9 @@ func TestFixedCreditsPricingExamples(t *testing.T) {
 		{"image", "muse-image-ext", "1K", 0},
 		{"video", "wan3.0-video", "720P", -1},
 		{"video", "kling-v3", "unknown", 5},
+		{"video", "kling-v4.5-preview", "720p", 5},
+		{"video", "kling-v4.5-preview", "480p", 46},
+		{"video", "kling-v4", "720p", 31},
 	} {
 		if _, ok := FixedCredits(tc.kind, tc.model, tc.resolution, tc.duration, false, 0); ok {
 			t.Fatalf("accepted unpriced request: %+v", tc)

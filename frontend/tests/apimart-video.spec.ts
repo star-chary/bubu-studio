@@ -164,6 +164,71 @@ async function chooseMode(page: Page, name: string) {
   await page.getByRole('option', { name: new RegExp(`^${name}`) }).click()
 }
 
+test('Kling V4.5 Preview 文生支持六种比例、固定音频和 45 秒报价', async ({ page }, info) => {
+  const state = await setup(page)
+  await chooseModel(page, 'Kling V4.5 Preview')
+  await page.getByRole('button', { name: /^选择视频生成类型，当前文生视频/ }).click()
+  await expect(page.getByRole('option', { name: /^全能参考/ })).toBeDisabled()
+  await page.getByRole('option', { name: /^文生视频/ }).click()
+  await editor(page).fill('A paper boat moves slowly.')
+  await page.getByRole('button', { name: /^视频参数，/ }).click()
+  const panel = page.getByRole('dialog', { name: '视频参数', exact: true })
+  await expect(panel.getByRole('group', { name: '比例', exact: true }).getByRole('radio')).toHaveCount(6)
+  await panel.getByRole('radio', { name: '3:4', exact: true }).check()
+  await expect(panel.getByRole('radio', { name: '1080p', exact: true })).toBeChecked()
+  await expect(panel.getByRole('radio', { name: '720p', exact: true })).toHaveCount(0)
+  await panel.getByRole('radio', { name: '480p', exact: true }).check()
+  await expect(panel.getByRole('slider')).toHaveAttribute('min', '3')
+  await expect(panel.getByRole('slider')).toHaveAttribute('max', '45')
+  const seconds = panel.getByRole('spinbutton', { name: '视频时长', exact: true })
+  await seconds.fill('45')
+  await seconds.blur()
+  await expect(panel.getByRole('slider')).toHaveValue('45')
+  const audio = panel.getByRole('checkbox', { name: '生成音频', exact: true })
+  await expect(audio).toBeChecked()
+  await expect(audio).toBeDisabled()
+  await page.screenshot({ path: info.outputPath('kling45-text.png') })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(async () => {
+    const box = await panel.boundingBox()
+    return box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844
+  }).toBe(true)
+  await page.screenshot({ path: info.outputPath('kling45-mobile.png') })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.keyboard.press('Escape')
+  const expected = { model: 'kling-v4.5-preview', mode: 'text', ratio: '3:4', duration: 45, resolution: '480p', generateAudio: true }
+  await expect.poll(() => state.quoteInputs.at(-1)).toMatchObject(expected)
+  await generate(page).click()
+  await expect.poll(() => state.submissions.length).toBe(1)
+  expect(state.submissions[0]).toMatchObject(expected)
+})
+
+test('Kling V4.5 Preview 图生按首帧比例生成，切回文生保留比例', async ({ page }) => {
+  const state = await setup(page, 'image')
+  await chooseModel(page, 'Kling V4.5 Preview')
+  await editor(page).fill('Animate the paper boat.')
+  const settings = page.getByRole('button', { name: /^视频参数，/ })
+  await settings.click()
+  await page.getByRole('radio', { name: '21:9', exact: true }).check()
+  await page.keyboard.press('Escape')
+  await chooseMode(page, '图生视频')
+  await settings.click()
+  await expect(page.getByRole('group', { name: '比例', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await chooseMode(page, '文生视频')
+  await expect(settings).toHaveAccessibleName(/21:9/)
+  await chooseMode(page, '图生视频')
+  await expect(generate(page)).toBeDisabled()
+  await page.getByRole('button', { name: '选为起始图片 参考图片', exact: true }).click()
+  await generate(page).click()
+  await expect.poll(() => state.submissions.length).toBe(1)
+  expect(state.submissions[0]).toMatchObject({
+    model: 'kling-v4.5-preview', mode: 'image', duration: 5, resolution: '1080p', generateAudio: true,
+    references: [{ nodeId: sourceID, assetKey: 'source', kind: 'image', role: 'first_frame' }],
+  })
+  expect(state.submissions[0]!.parameters).not.toHaveProperty('aspect_ratio')
+})
+
 test('Muse Video 保留默认有声且隐藏音频开关，按次报价并提交参考图', async ({ page }) => {
   const state = await setup(page, 'image')
   await chooseModel(page, 'Muse Video')

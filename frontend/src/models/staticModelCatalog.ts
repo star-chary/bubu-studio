@@ -99,10 +99,13 @@ export function catalogModelsFor(category: 'image' | 'video'): CatalogModel[] { 
 export function catalogModelFor(modelId: string, category: 'image' | 'video', parameters?: Record<string, unknown>, videoMode?: VideoMode): CatalogModel | undefined {
   if (modelId !== 'midjourney') {
     const model = models.find((item) => item.category === category && item.optionId === modelId)
-    const overrides = videoMode === 'image' ? apimartVideoDefinition(modelId)?.imageParameters : undefined
-    if (!model?.parameters || !overrides) return model
-    return { ...model, parameters: { ...model.parameters, parameters: model.parameters.parameters.map((field) =>
-      field.key in overrides ? { ...field, kind: 'fixed', fixed: overrides[field.key] } : field) } }
+    const definition = videoMode === 'image' ? apimartVideoDefinition(modelId) : undefined
+    const overrides = definition?.imageParameters
+    if (!model?.parameters || (!overrides && !definition?.omitImageRatio)) return model
+    // The first frame determines the output shape. Keep the text ratio in the draft.
+    const fields = model.parameters.parameters.filter((field) => !definition?.omitImageRatio || field.role !== 'ratio')
+    return { ...model, parameters: { ...model.parameters, parameters: fields.map((field) =>
+      overrides && field.key in overrides ? { ...field, kind: 'fixed', fixed: overrides[field.key] } : field) } }
   }
   const version = String(parameters?.version ?? '').replace(/^v/i, '')
   const optionId = parameters?.niji === true ? `midjourney-niji${version}` : `midjourney-${version}`

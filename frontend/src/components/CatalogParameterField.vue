@@ -157,6 +157,7 @@ function editNumber(event: Event) {
 .parameter-required, .parameter-warning { color: #d3b48a; font-size: 10px; }
 .option-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 8px; }
 .ratio-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ratio-grid:has(> .choice:nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .fixed-value { display: flex; align-items: center; justify-content: center; min-height: 34px; box-sizing: border-box; margin: 0; padding: 4px 8px; border: 1px solid #737373; border-radius: 8px; background: #3b3b3b; color: #e4e4e4; font-size: 13px; }
 .boolean-option.is-fixed { cursor: default; }
 .choice { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 34px; padding: 4px 8px; border: 1px solid #515151; border-radius: 8px; color: #b5b5b5; font-size: 13px; overflow-wrap: anywhere; text-align: center; cursor: pointer; box-sizing: border-box; }
