@@ -41,6 +41,7 @@ type VideoParameter struct {
 }
 
 type VideoModelDefinition struct {
+	MaxPromptCharacters      int              `json:"maxPromptCharacters,omitempty"`
 	LegacyModelID            string           `json:"legacyModelId"`
 	ModelID                  string           `json:"modelId"`
 	Name                     string           `json:"name"`

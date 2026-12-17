@@ -24,7 +24,7 @@
 
 ## 接口与数据库
 
-- 图片仍使用 `POST /api/images/generations`，增加可选 `promptParts`，按既有 `referenceKeys` 顺序绑定资源；请求体上限调整为 64 KiB。普通文本兼容原流程；结构化标签需要数据库模式。
+- 图片仍使用 `POST /api/images/generations`，增加可选 `promptParts`，按既有 `referenceKeys` 顺序绑定资源；请求体上限为 2 MiB。普通文本兼容原流程；结构化标签需要数据库模式。
 - 新增 `POST /api/videos/generations`：只接 reference 模式，固定 Seedance 2.5；默认 4 秒 / 480p / 16:9 / 有声，可选 4～30 秒、720p 和支持的比例。前端保存每个视频节点的 `videoOptions`。
 - 视频使用 `references:[{nodeId,assetKey,kind}]` 和可选 `promptParts`，默认值规范化后再比较任务输入。同 taskId 同输入返回原任务；不同输入返回 409；视频活动任务返回 202，终态返回 200。
 - 复用 `GET /api/tasks/:taskId`、画布任务列表与刷新恢复接口。任务增加 `kind`、`compiledPrompt`、`bindings`、供应商任务 ID / 状态和查询错误。前端按任务 ID 和 updatedAt 接收更新，供应商进度变化不要求本地 status 同时变化。

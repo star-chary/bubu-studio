@@ -48,7 +48,7 @@ func promptOptimizationHandler(optimizer promptOptimizer) gin.HandlerFunc {
 			return
 		}
 		input.Prompt = strings.TrimSpace(input.Prompt)
-		if input.Prompt == "" || utf8.RuneCountInString(input.Prompt) > 32000 || input.MaxCharacters < 1 || input.MaxCharacters > 2000 {
+		if input.Prompt == "" || utf8.RuneCountInString(input.Prompt) > 32000 || input.MaxCharacters < 0 || input.MaxCharacters > 32000 {
 			authFailure(c, http.StatusBadRequest, "INVALID_PROMPT_OPTIMIZATION", "提示词为空或超出可优化的长度。")
 			return
 		}
@@ -68,7 +68,10 @@ func promptOptimizationHandler(optimizer promptOptimizer) gin.HandlerFunc {
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 35*time.Second)
 		defer cancel()
-		instructions := fmt.Sprintf("%s\n\n%s\n\n提示词尽量控制在 %d 个字符以内，引用占位符视为图片、视频或音频标签。", sharedPromptOptimizationRules, rules, input.MaxCharacters)
+		instructions := sharedPromptOptimizationRules + "\n\n" + rules
+		if input.MaxCharacters > 0 {
+			instructions += fmt.Sprintf("\n\n提示词尽量控制在 %d 个字符以内，引用占位符视为图片、视频或音频标签。", input.MaxCharacters)
+		}
 		result, err := optimizer.OptimizePrompt(ctx, instructions, input.Prompt)
 		if err != nil {
 			var providerError *ark.APIError

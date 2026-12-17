@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"frame-space/backend/internal/apimart"
 	"frame-space/backend/internal/ark"
@@ -30,15 +29,16 @@ var (
 )
 
 type mcpGenerationModel struct {
-	Kind               string           `json:"kind"`
-	Provider           string           `json:"provider"`
-	ModelID            string           `json:"modelId"`
-	Name               string           `json:"name"`
-	Modes              []string         `json:"modes"`
-	Parameters         []map[string]any `json:"parameters"`
-	MaxReferenceImages int              `json:"maxReferenceImages"`
-	MaxReferenceVideos int              `json:"maxReferenceVideos,omitempty"`
-	MaxReferenceAudios int              `json:"maxReferenceAudios,omitempty"`
+	Kind                string           `json:"kind"`
+	Provider            string           `json:"provider"`
+	ModelID             string           `json:"modelId"`
+	Name                string           `json:"name"`
+	Modes               []string         `json:"modes"`
+	Parameters          []map[string]any `json:"parameters"`
+	MaxPromptCharacters int              `json:"maxPromptCharacters,omitempty"`
+	MaxReferenceImages  int              `json:"maxReferenceImages"`
+	MaxReferenceVideos  int              `json:"maxReferenceVideos,omitempty"`
+	MaxReferenceAudios  int              `json:"maxReferenceAudios,omitempty"`
 }
 
 type listGenerationModelsOutput struct {
@@ -122,7 +122,7 @@ func registerMCPGenerationTools(server *mcp.Server, g *mcpGateway) {
 	}}
 	patchSchema := map[string]any{"type": "object", "additionalProperties": false, "minProperties": 1, "properties": map[string]any{
 		"name":         map[string]any{"type": "string", "maxLength": 255},
-		"prompt":       map[string]any{"type": "string", "maxLength": 10000, "description": "纯文本提示词，单独传会清除旧标签。使用 promptParts 时请省略。"},
+		"prompt":       map[string]any{"type": "string", "description": "纯文本提示词，单独传会清除旧标签。使用 promptParts 时请省略。"},
 		"promptParts":  map[string]any{"type": "array", "maxItems": 1000, "items": promptPart, "description": "按顺序完整替换提示词。服务端补全标签并拼接 prompt。改写已有提示词时保留需要的 reference 片段。"},
 		"model":        modelSchema,
 		"imageOptions": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"resolution", "ratio"}, "properties": map[string]any{"resolution": map[string]any{"type": "string"}, "ratio": map[string]any{"type": "string"}, "count": map[string]any{"type": "integer", "enum": []int{1}}}},
@@ -263,6 +263,10 @@ func (g *mcpGateway) listGenerationModels(_ context.Context, request *mcp.CallTo
 			spec, _ := ark.VideoSpec(model)
 			output.Models = append(output.Models, mcpGenerationModel{Kind: "video", Provider: "ark", ModelID: model, Name: model, Modes: []string{"text", "reference"}, MaxReferenceImages: spec.MaxImages, MaxReferenceVideos: spec.MaxVideos, MaxReferenceAudios: spec.MaxAudios, Parameters: []map[string]any{{"key": "resolution", "kind": "enum", "enum": []string{"480p", "720p"}, "default": "480p"}, {"key": "ratio", "kind": "enum", "enum": []string{"16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"}, "default": "16:9"}, {"key": "duration", "kind": "integer", "minimum": 4, "maximum": spec.MaxDuration, "default": 4}, {"key": "generateAudio", "kind": "boolean", "default": true}}})
 		}
+	}
+	for i := range output.Models {
+		m := &output.Models[i]
+		m.MaxPromptCharacters = persistence.PromptLimit(m.Provider, m.Kind, m.ModelID)
 	}
 	return nil, output, nil
 }
@@ -469,7 +473,7 @@ func (g *mcpGateway) generationInput(ctx context.Context, userID, canvasID, node
 		return 0, "", input, err
 	}
 	input = persistence.Input{CanvasID: canvasID, NodeID: nodeID, Prompt: prompt, PromptParts: parts}
-	if strings.TrimSpace(input.Prompt) == "" || utf8.RuneCountInString(strings.TrimSpace(input.Prompt)) > 2000 {
+	if strings.TrimSpace(input.Prompt) == "" {
 		return 0, "", input, persistence.ErrInvalid
 	}
 	mode := node.Data.VideoMode

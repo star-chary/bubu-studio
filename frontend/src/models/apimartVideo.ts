@@ -10,7 +10,7 @@ export function apimartVideoEnabled(selection?: ModelSelection): boolean {
 // The canvas draft remains the source of truth. Convert its native parameter
 // names only when building an immutable submission; hidden fields stay saved.
 export function apimartVideoInput(selection: ModelSelection, input: Pick<TaskInput, 'canvasId' | 'nodeId' | 'prompt' | 'promptParts' | 'mode'>, references: TaskReference[]): TaskInput | null {
-  if (!apimartVideoEnabled(selection) || !input.prompt.trim() || [...input.prompt.trim()].length > 2000) return null
+  if (!apimartVideoEnabled(selection) || !input.prompt.trim()) return null
   const model = catalogModelFor(selection.modelId, 'video', selection.parameters, input.mode)!
   const definition = apimartVideoDefinition(selection.modelId)!
   if (!input.mode || !definition.modes.includes(input.mode)) return null

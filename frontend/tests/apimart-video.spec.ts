@@ -386,3 +386,21 @@ test('仅支持文生与图生的型号可使用首帧，不会被普通参考�
   await expect.poll(() => state.submissions.length).toBe(1)
   expect(state.submissions[0]).toMatchObject({ model: 'kling-v4.5-preview', mode: 'image', parameters: { duration: 5, resolution: '1080p' }, references: [{ role: 'first_frame', kind: 'image', nodeId: sourceID }] })
 })
+
+test('切换到 Muse 后保留超长提示词并完整报价和提交', async ({ page }) => {
+  const state = await setup(page)
+  await chooseMode(page, '文生视频')
+  await editor(page).fill('🎬'.repeat(4000))
+  await expect(generate(page)).toBeEnabled()
+  const prompt = '镜头'.repeat(12000) + '最后一帧'
+  await editor(page).fill(prompt)
+  await expect(page.getByText('提示词最多 4000 字', { exact: true })).toBeVisible()
+  await expect(generate(page)).toBeDisabled()
+  await chooseModel(page, 'Muse Video 2.0 Ext')
+  await expect(generate(page)).toBeEnabled()
+  expect(state.quoteInputs.at(-1)?.prompt).toBe(prompt)
+  await generate(page).click()
+  await expect.poll(() => state.submissions.length).toBe(1)
+  expect(state.submissions[0]?.prompt).toBe(prompt)
+  expect(state.canvas.snapshot.nodes[0]?.data.prompt).toBe(prompt)
+})

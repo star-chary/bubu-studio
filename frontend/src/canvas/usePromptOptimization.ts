@@ -1,12 +1,13 @@
 import { computed, onBeforeUnmount, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 import { PersistenceError, persistenceRequest } from '../api/persistence'
-import { normalizeParts, promptText, type PromptPart } from './prompt'
+import { normalizeParts, promptText, providerPromptText, type PromptPart } from './prompt'
 
 interface OptimizationDraft {
   nodeId: string
   kind: 'image' | 'video'
   parts: PromptPart[]
-  maxCharacters: number
+  maxCharacters?: number
+  labels: Record<string, string>
   referenceIds: string[]
   videoMode?: string
   firstFrameId?: string
@@ -75,7 +76,7 @@ export function usePromptOptimization(draft: ComputedRef<OptimizationDraft | nul
   const optimizing = computed(() => pending.value !== null)
   const canOptimize = computed(() => {
     const source = draft.value
-    return !!source && !source.selectingReferences && !optimizing.value && source.maxCharacters > 0 &&
+    return !!source && !source.selectingReferences && !optimizing.value && (source.maxCharacters === undefined || source.maxCharacters > 0) &&
       source.parts.some((part) => part.type === 'text' && part.text.trim())
   })
   const currentParts = computed(() => JSON.stringify(draft.value?.parts))
@@ -121,8 +122,8 @@ export function usePromptOptimization(draft: ComputedRef<OptimizationDraft | nul
         result.value = { message: '优化结果的素材引用校验失败，请重试。', failed: true }
         return
       }
-      const text = promptText(parts).trim()
-      if (!text || [...text].length > source.maxCharacters) {
+      const text = providerPromptText(parts, source.labels)
+      if (!text || (source.maxCharacters !== undefined && [...text].length > source.maxCharacters)) {
         result.value = { message: '优化结果为空或超出可用字数，请重试。', failed: true }
         return
       }

@@ -232,3 +232,28 @@ for (const count of [2, 4]) test(`Nano Banana 2.1 ${count} 张使用一个官方
   }
   expect(state.submissions).toHaveLength(1)
 })
+
+test('Z Image Turbo 在 800 个字符处校验，保留超出部分', async ({ page }) => {
+  await setup(page, 'z-image-turbo')
+  await editor(page).fill('图'.repeat(800))
+  await expect(generate(page)).toBeEnabled()
+  await editor(page).fill('图'.repeat(801))
+  await expect(generate(page)).toBeDisabled()
+  await expect(page.getByText('提示词最多 800 字', { exact: true })).toBeVisible()
+  await expect(editor(page)).toHaveText('图'.repeat(801))
+})
+
+test('APIMart 图片未声明上限时允许长提示词优化和提交', async ({ page }) => {
+  const state = await setup(page)
+  const prompt = '插画'.repeat(1500)
+  await page.route('**/api/prompts/optimize', route => {
+    expect(route.request().postDataJSON().maxCharacters).toBeUndefined()
+    return route.fulfill({ json: { prompt: prompt + '水彩' } })
+  })
+  await editor(page).fill(prompt)
+  await page.getByRole('button', { name: '优化提示词', exact: true }).click()
+  await expect(editor(page)).toHaveText(prompt + '水彩')
+  await generate(page).click()
+  await expect.poll(() => state.submissions.length).toBe(1)
+  expect(state.submissions[0]?.prompt).toBe(prompt + '水彩')
+})

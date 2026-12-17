@@ -36,7 +36,7 @@ func imageHandler(generator imageGenerator, store AssetStore, db *persistence.St
 			fail(415, "INVALID_CONTENT_TYPE", "请使用 JSON 提交提示词。")
 			return
 		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxGenerationBodyBytes)
 		decoder := json.NewDecoder(c.Request.Body)
 		decoder.DisallowUnknownFields()
 		var input struct {
@@ -63,8 +63,13 @@ func imageHandler(generator imageGenerator, store AssetStore, db *persistence.St
 			return
 		}
 		prompt := strings.TrimSpace(input.Prompt)
-		if prompt == "" || utf8.RuneCountInString(prompt) > 2000 {
-			fail(400, "INVALID_PROMPT", "请输入 1～2000 字的提示词。")
+		if prompt == "" {
+			fail(400, "INVALID_PROMPT", "请输入提示词。")
+			return
+		}
+		limit := persistence.PromptLimit(input.Provider, "image", input.Model)
+		if len(input.PromptParts) == 0 && limit > 0 && utf8.RuneCountInString(prompt) > limit {
+			fail(400, "INVALID_PROMPT", fmt.Sprintf("提示词最多 %d 字。", limit))
 			return
 		}
 		if db != nil {

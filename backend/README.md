@@ -107,7 +107,7 @@ backend/
 {"taskId":"39c6f2cd-9379-4486-ad15-ea1f7fabed85","prompt":"黑洞中冲出一辆复古列车，电影质感","model":"doubao-seedream-5-0-pro-260628","canvasId":"f2476fbb-2af0-494f-9a38-f8f9bdf1e5ac","nodeId":"56b46c49-fc0b-41cf-9db0-01493aa14d3f","acceptedPoints":16,"priceVersion":"test-2026-10-06-v1"}
 ```
 
-方舟请求接收 `taskId`、`prompt`、可选的 `model`、必填的 `canvasId` 和 `nodeId`，以及可选的 `referenceKeys: string[]`、`promptParts`、`imageOptions: {resolution,ratio}`。参考列表为空时为文生图，有值时为图生图，详见 [图片生成说明](../docs/image-generation.md) 和 [引用生成第二阶段](../docs/reference-generation.md)。归属 ID 必须为 UUID，否则在付费模型调用前拒绝请求。提示词去除两端空白后要求 1～2000 个 Unicode 字符，请求体上限 64 KiB。方舟 `model` 省略或留空时默认 Lite；未知模型返回 400 / `INVALID_MODEL`。后端按模型校验分辨率和比例，不能从浏览器传入密钥、任意像素尺寸、任意图片 URL 或 Base64；参考只能提交已保存且归属正确的资源。
+方舟请求接收 `taskId`、`prompt`、可选的 `model`、必填的 `canvasId` 和 `nodeId`，以及可选的 `referenceKeys: string[]`、`promptParts`、`imageOptions: {resolution,ratio}`。参考列表为空时为文生图，有值时为图生图，详见 [图片生成说明](../docs/image-generation.md) 和 [引用生成第二阶段](../docs/reference-generation.md)。归属 ID 必须为 UUID，否则在付费模型调用前拒绝请求。提示词去除两端空白后要求 1～2000 个 Unicode 字符，请求体上限 2 MiB。APIMart 采用[分模型提示词限制](../docs/prompt-limits.md)。方舟 `model` 省略或留空时默认 Lite；未知模型返回 400 / `INVALID_MODEL`。后端按模型校验分辨率和比例，不能从浏览器传入密钥、任意像素尺寸、任意图片 URL 或 Base64；参考只能提交已保存且归属正确的资源。
 
 | 展示名称 | model 值 |
 | --- | --- |

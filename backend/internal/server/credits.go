@@ -4,11 +4,13 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"frame-space/backend/internal/persistence"
 	"github.com/gin-gonic/gin"
 )
+
+// Prompt text may appear in both prompt and promptParts. Match the canvas payload budget.
+const maxGenerationBodyBytes = 2 << 20
 
 func registerCredits(router *gin.Engine, db *persistence.Store) {
 	api := router.Group("/api/credits")
@@ -54,12 +56,12 @@ func registerCredits(router *gin.Engine, db *persistence.Store) {
 			PriceVersion   string `json:"priceVersion"`
 			persistence.Input
 		}
-		if !decodeJSON(c, &body, 64<<10) {
+		if !decodeJSON(c, &body, maxGenerationBodyBytes) {
 			return
 		}
 		if body.Kind == "image" {
 			prompt := strings.TrimSpace(body.Input.Prompt)
-			if prompt == "" || utf8.RuneCountInString(prompt) > 2000 {
+			if prompt == "" {
 				persistenceFailure(c, persistence.ErrInvalid)
 				return
 			}

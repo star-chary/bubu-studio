@@ -94,3 +94,59 @@ func TestMissingPromptReferencesRejectedAndExistingTaskStable(t *testing.T) {
 		t.Fatal("idempotent retry should still resolve old task", err)
 	}
 }
+
+func TestModelPromptLimits(t *testing.T) {
+	for _, tc := range []struct {
+		kind, provider, model string
+		limit                 int
+	}{
+		{"image", "", "", 2000}, {"video", "", "", 2000},
+		{"image", ProviderAPIMart, "z-image-turbo", 800},
+		{"video", ProviderAPIMart, "seedance-2.0", 4000},
+		{"video", ProviderAPIMart, "seedance-2.0-fast", 4000},
+		{"video", ProviderAPIMart, "MiniMax-H3", 7000},
+		{"video", ProviderAPIMart, "MiniMax-H3-Max", 7000},
+		{"video", ProviderAPIMart, "wan3.0-video", 20000},
+		{"video", ProviderAPIMart, "wan3.0-video-prime", 20000},
+		{"video", ProviderAPIMart, "muse-video-ext", 0},
+		{"video", ProviderAPIMart, "muse-video-2-ext", 0},
+		{"image", ProviderAPIMart, "muse-image-ext", 0},
+	} {
+		t.Run(tc.kind+"/"+tc.model, func(t *testing.T) {
+			if got := PromptLimit(tc.provider, tc.kind, tc.model); got != tc.limit {
+				t.Fatalf("limit = %d", got)
+			}
+			n := tc.limit
+			if n == 0 {
+				n = 40001
+			}
+			text := strings.Repeat("🎬", n)
+			in := Input{Provider: tc.provider, Model: tc.model, Prompt: " " + text + " "}
+			if got, err := CompilePrompt(in, tc.kind, nil); err != nil || got != text {
+				t.Fatalf("expected full prompt, got %d bytes, %v", len(got), err)
+			}
+			in.Prompt = text + "字"
+			if _, err := CompilePrompt(in, tc.kind, nil); tc.limit > 0 && !errors.Is(err, ErrInvalid) {
+				t.Fatal("accepted overlong prompt")
+			}
+		})
+	}
+}
+
+func TestPromptLimitUsesCompiledReference(t *testing.T) {
+	refs := []Reference{{NodeID: promptSourceID, Kind: "image"}}
+	text := strings.Repeat("字", 3996)
+	in := Input{Provider: ProviderAPIMart, Model: "seedance-2.0", NodeID: nodeID,
+		Prompt: text + "@一个很长的文件名", PromptParts: []PromptPart{
+			{Type: "text", Text: text}, {Type: "reference", Kind: "image", NodeID: promptSourceID, Name: "一个很长的文件名"},
+		}}
+	if got, err := CompilePrompt(in, "video", refs); err != nil || got != text+"@图片1" {
+		t.Fatal(err)
+	}
+	in.PromptParts[0].Text += "字"
+	in.PromptParts[1].Name = "图"
+	in.Prompt = text + "字@图"
+	if _, err := CompilePrompt(in, "video", refs); !errors.Is(err, ErrInvalid) {
+		t.Fatal("compiled prompt too long")
+	}
+}

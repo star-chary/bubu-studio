@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"frame-space/backend/internal/identity"
@@ -63,6 +64,9 @@ func TestMuseVideoHTTPQuoteReferenceLimitAndReservation(t *testing.T) {
 		{ID: imageA, Data: persistence.NodeData{Kind: "image", Name: "A", Origin: "upload"}},
 		{ID: imageB, Data: persistence.NodeData{Kind: "image", Name: "B", Origin: "upload"}},
 	}, Viewport: persistence.Viewport{Zoom: 1}}
+	longPrompt := strings.Repeat("镜头", 12000) + "最后一帧"
+	snapshot.Nodes[0].Data.Prompt = longPrompt
+	snapshot.Nodes[0].Data.PromptParts = []persistence.PromptPart{{Type: "text", Text: longPrompt}}
 	assertStatus(t, authRequest(h, owner, http.MethodPut, "/api/canvases/"+canvasID, map[string]any{"version": 0, "snapshot": snapshot}, nil), 200)
 	for _, asset := range []storage.Asset{
 		{Key: "muse-video-a", Kind: storage.Image, ContentType: "image/png", Bytes: 5 << 20, Media: &storage.MediaMetadata{Width: 960, Height: 540}, Scope: storage.Scope{CanvasID: canvasID, NodeID: imageA}},
@@ -72,7 +76,7 @@ func TestMuseVideoHTTPQuoteReferenceLimitAndReservation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	body := map[string]any{"taskId": identity.ID(), "canvasId": canvasID, "nodeId": nodeID, "provider": "apimart", "model": "muse-video-2-ext", "mode": "reference", "prompt": "A moving boat", "parameters": map[string]any{"aspect_ratio": "auto", "duration": 10, "resolution": "720p", "n": 1, "audio": true}, "references": []persistence.Reference{{NodeID: imageA, AssetKey: "muse-video-a", Kind: "image"}, {NodeID: imageB, AssetKey: "muse-video-b", Kind: "image"}}}
+	body := map[string]any{"taskId": identity.ID(), "canvasId": canvasID, "nodeId": nodeID, "provider": "apimart", "model": "muse-video-2-ext", "mode": "reference", "prompt": snapshot.Nodes[0].Data.Prompt, "promptParts": snapshot.Nodes[0].Data.PromptParts, "parameters": map[string]any{"aspect_ratio": "auto", "duration": 10, "resolution": "720p", "n": 1, "audio": true}, "references": []persistence.Reference{{NodeID: imageA, AssetKey: "muse-video-a", Kind: "image"}, {NodeID: imageB, AssetKey: "muse-video-b", Kind: "image"}}}
 	quote := quoteAPIMart(t, h, owner, "video", body)
 	if quote.Points != 22 {
 		t.Fatalf("expected 22 points for ten seconds: %+v", quote)
@@ -94,7 +98,7 @@ func TestMuseVideoHTTPQuoteReferenceLimitAndReservation(t *testing.T) {
 	w := authRequest(h, owner, http.MethodPost, "/api/videos/generations", body, nil)
 	assertStatus(t, w, 202)
 	var task persistence.Task
-	if json.Unmarshal(w.Body.Bytes(), &task) != nil || task.Input.GenerateAudio == nil || !*task.Input.GenerateAudio || task.Input.Duration != 10 || task.Input.Resolution != "720p" || task.CreditPoints != 22 || task.CreditStatus != "reserved" || len(task.Bindings) != 2 {
+	if json.Unmarshal(w.Body.Bytes(), &task) != nil || task.Input.GenerateAudio == nil || !*task.Input.GenerateAudio || task.Input.Duration != 10 || task.Input.Resolution != "720p" || task.Input.Prompt != longPrompt || task.CreditPoints != 22 || task.CreditStatus != "reserved" || len(task.Bindings) != 2 {
 		t.Fatalf("unexpected Muse task: %s", w.Body.String())
 	}
 	assertStatus(t, authRequest(h, owner, http.MethodPost, "/api/videos/generations", body, nil), 202)

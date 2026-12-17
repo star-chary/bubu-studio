@@ -400,6 +400,7 @@
   },
   {
     "modelId": "z-image-turbo",
+    "maxPromptCharacters": 800,
     "maxReferenceImages": 0,
     "parameters": [
       {

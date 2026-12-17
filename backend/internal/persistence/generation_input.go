@@ -18,11 +18,34 @@ type Reference struct {
 	Role     string `json:"role,omitempty"`
 }
 
+// PromptLimit returns zero when APIMart documents no hard character limit.
+// Unknown models are rejected by the separate model and billing checks.
+func PromptLimit(provider, kind, model string) int {
+	if provider != ProviderAPIMart {
+		return 2000 // Ark
+	}
+	if kind == "video" {
+		m, _ := apimart.VideoDefinition(model)
+		return m.MaxPromptCharacters
+	}
+	m, _ := apimart.ImageDefinition(model)
+	return m.MaxPromptCharacters
+}
+
+func validateCompiledPrompt(input Input, kind, prompt string) (string, error) {
+	prompt = strings.TrimSpace(prompt)
+	limit := PromptLimit(input.Provider, kind, input.Model)
+	if (kind == "image" && prompt == "") || (limit > 0 && utf8.RuneCountInString(prompt) > limit) {
+		return "", ErrInvalid
+	}
+	return prompt, nil
+}
+
 // CompilePrompt replaces stable node identities only. User text is never parsed
 // as a mention: a literal @name remains literal. Numbers follow attachment order.
 func CompilePrompt(input Input, kind string, bindings []Reference) (string, error) {
 	if len(input.PromptParts) == 0 {
-		return strings.TrimSpace(input.Prompt), nil
+		return validateCompiledPrompt(input, kind, input.Prompt)
 	}
 	n := Node{ID: input.NodeID, Data: NodeData{Kind: kind, Prompt: input.Prompt, PromptParts: input.PromptParts}}
 	if !validPromptParts(n) {
@@ -51,11 +74,7 @@ func CompilePrompt(input Input, kind string, bindings []Reference) (string, erro
 		}
 		out.WriteString(labels[p.NodeID])
 	}
-	prompt := strings.TrimSpace(out.String())
-	if utf8.RuneCountInString(prompt) > 2000 || (kind == "image" && prompt == "") {
-		return "", ErrInvalid
-	}
-	return prompt, nil
+	return validateCompiledPrompt(input, kind, out.String())
 }
 
 func (s *Store) bindReferences(ctx context.Context, input Input, kind string) ([]Reference, error) {
@@ -218,9 +237,13 @@ func NormalizeVideoInput(in *Input) error {
 		}
 	}
 	if len(in.PromptParts) == 0 {
-		in.Prompt = strings.TrimSpace(in.Prompt)
+		prompt, err := validateCompiledPrompt(*in, "video", in.Prompt)
+		if err != nil {
+			return err
+		}
+		in.Prompt = prompt
 	}
-	if utf8.RuneCountInString(strings.TrimSpace(in.Prompt)) > 2000 || !ValidID(in.CanvasID) || !ValidID(in.NodeID) {
+	if !ValidID(in.CanvasID) || !ValidID(in.NodeID) {
 		return ErrInvalid
 	}
 	return nil

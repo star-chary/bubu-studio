@@ -13,6 +13,7 @@ import (
 var imageModelsJSON []byte
 
 type ImageModelDefinition struct {
+	MaxPromptCharacters     int              `json:"maxPromptCharacters,omitempty"`
 	ModelID                 string           `json:"modelId"`
 	MaxReferenceImages      int              `json:"maxReferenceImages"`
 	MaxReferenceBytes       int64            `json:"maxReferenceBytes"`

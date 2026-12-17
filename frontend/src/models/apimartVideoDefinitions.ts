@@ -5,6 +5,9 @@ import type { VideoMode } from './videoModels'
 // Shared with the Go adapter at build time; entering a canvas needs no request.
 export interface APIMartVideoDefinition {
   modelId: string
+  maxPromptCharacters?: number
+  referenceTag?: string
+  videoReferenceTag?: string
   legacyModelId?: string
   name: string
   group: CatalogModel['group']

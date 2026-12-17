@@ -84,5 +84,5 @@ func promptPartsText(n Node, parts []PromptPart) (string, bool) {
 			return "", false
 		}
 	}
-	return text.String(), utf8.RuneCountInString(text.String()) <= 10000
+	return text.String(), true
 }

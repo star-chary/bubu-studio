@@ -1,6 +1,37 @@
 import type { MediaNodeData } from './media'
+import { apimartImageDefinition } from '../models/apimartImageDefinitions'
+import { apimartVideoDefinition, compatibleVideoMode } from '../models/apimartVideoDefinitions'
 
-export const MAX_GENERATION_PROMPT_CHARACTERS = 2000
+// Mirror the provider text built by CompilePrompt. A chip's display name may
+// have a very different length from the numbered label sent with the request.
+export interface GenerationPrompt {
+  length: number
+  limit?: number
+  labels: Record<string, string>
+}
+
+export function providerPromptText(parts: PromptPart[], labels: Record<string, string>) {
+  return parts.map(part => part.type === 'text' ? part.text : labels[part.nodeId] ?? '@' + part.name).join('').trim()
+}
+
+export function generationPrompt(data: MediaNodeData, parts: PromptPart[], kindOf: (id: string) => string | undefined): GenerationPrompt {
+  const selection = data.modelSelection
+  const video = data.kind === 'video' ? apimartVideoDefinition(selection?.modelId) : undefined
+  const definition = data.kind === 'image' ? apimartImageDefinition(selection?.modelId) : video
+  const limit = selection ? definition?.maxPromptCharacters : 2000 // Ark
+  const firstFrame = video && compatibleVideoMode(data.videoMode ?? 'reference', video.modes) === 'image'
+  const ids = firstFrame && data.firstFrameId ? [data.firstFrameId] : data.referenceIds ?? []
+  const labels: Record<string, string> = {}
+  const counts = { image: 0, video: 0 }
+  for (const id of ids) {
+    const kind = kindOf(id)
+    if (kind !== 'image' && kind !== 'video') continue
+    const tag = kind === 'image' ? video?.referenceTag ?? '图片{n}' : video?.videoReferenceTag ?? '视频{n}'
+    labels[id] = tag.replaceAll('{n}', String(++counts[kind]))
+  }
+  const text = providerPromptText(parts, labels)
+  return { length: [...text].length, limit, labels }
+}
 
 // Names are fallback display text, never resource identity. Draft references follow
 // a node; a later generation adapter must freeze its asset key at submission.

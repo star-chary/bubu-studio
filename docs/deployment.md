@@ -111,7 +111,7 @@ Nginx 覆写 `X-Forwarded-For`，后端只信任同机代理。不要将受信�
 
 启用 MCP 时，设置 `MCP_PUBLIC_URL=https://studio.example.com/mcp`，其来源须包含在 `APP_ORIGINS` 中；未设置时入口关闭。Nginx 模板已包含 `/mcp`、`/oauth/` 和三个 OAuth 元数据地址，保留公开 Host、限制请求体，关闭 MCP / OAuth 的 URL 访问日志。008 迁移新增两张授权表。2026-10-18 发布的管理员用户查询 MCP 已于 `20261111T160133Z` 替换为普通用户画布与生成任务 MCP。授权与验收边界见 [画布 MCP](./mcp.md)。
 
-远程 MCP 文件上传还需要在同一站点代理 `POST /mcp/uploads`。Nginx 模板使用与网页上传相同的 200 MiB 上限，关闭请求体缓冲及该路由的访问日志。原 `/mcp` JSON 请求仍使用 32 KiB 限额。
+远程 MCP 文件上传还需要在同一站点代理 `POST /mcp/uploads`。Nginx 模板使用与网页上传相同的 200 MiB 上限，关闭请求体缓冲及该路由的访问日志。`/mcp` 的 JSON 请求上限为 2 MiB，与画布保存和生成接口一致。
 
 ## 发布与回退
 

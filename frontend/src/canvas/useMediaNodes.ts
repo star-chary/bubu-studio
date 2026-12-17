@@ -9,7 +9,7 @@ import { useCanvasSession } from './useCanvasSession'
 import { submitTask, retryTaskStorage, type GenerationTask, type TaskInput, type TaskReference } from '../api/persistence'
 import { VIDEO_MODEL, normalizeVideoOptions, type VideoMode, type VideoModelId, type VideoOptions } from '../models/videoModels'
 import { apimartReferencesError, videoReferencesError } from './videoReferences'
-import { draftParts, hasPromptReferences, normalizeParts, promptText, type PromptPart } from './prompt'
+import { draftParts, generationPrompt, hasPromptReferences, normalizeParts, promptText, type PromptPart } from './prompt'
 import { normalizeParametersFor, parameterValuesFor, referenceCapability, validParameterValue, type ModelSelection } from '../models/modelCatalog'
 import { MODEL_CONFIG_VERSION, catalogModelFor } from '../models/staticModelCatalog'
 import { apimartVideoEnabled, apimartVideoInput } from '../models/apimartVideo'
@@ -285,8 +285,10 @@ export function useMediaNodes(flowId: string, requestedId: string, temporary: bo
     return normalizeParts([...(text ? [{ type: 'text' as const, text: text + (promptText(own).trim() ? '\n\n' : '') }] : []), ...own])
   }
 
-  function effectivePromptFor(id: string) {
-    return promptText(effectivePromptPartsFor(id))
+  function effectivePromptFor(id: string, parts = effectivePromptPartsFor(id)) {
+    const node = findNode(id)
+    if (!node || node.type !== 'media') return { length: 0, limit: undefined, labels: {} }
+    return generationPrompt(node.data, parts, sourceId => findNode(sourceId)?.data.kind)
   }
 
   function referenceErrorFor(id: string) {
@@ -335,7 +337,8 @@ export function useMediaNodes(flowId: string, requestedId: string, temporary: bo
     const parts = effectivePromptPartsFor(id)
     const prompt = node.data.promptParts?.length ? promptText(parts) : promptText(parts).trim()
     const promptParts = node.data.promptParts?.length ? parts : undefined
-    if ([...prompt.trim()].length > 2000 || referenceErrorFor(id)) return null
+    const { length, limit } = effectivePromptFor(id, parts)
+    if ((limit !== undefined && length > limit) || referenceErrorFor(id)) return null
     if (node.data.kind === 'image') {
       if (!prompt) return null
       const referenceKeys = referenceInputFor(id).keys

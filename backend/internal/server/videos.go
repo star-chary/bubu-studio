@@ -60,7 +60,7 @@ func videoHandler(store AssetStore, db *persistence.Store) gin.HandlerFunc {
 			c.JSON(415, gin.H{"error": gin.H{"code": "INVALID_CONTENT_TYPE", "message": "请提交 JSON。"}})
 			return
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10))
+		body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, maxGenerationBodyBytes))
 		if err != nil {
 			fail("INVALID_REQUEST", "视频请求超过大小限制。")
 			return

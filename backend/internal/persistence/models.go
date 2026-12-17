@@ -221,7 +221,7 @@ func (s Snapshot) Validate() error {
 	}
 	nodes := map[string]Node{}
 	for _, n := range s.Nodes {
-		if !ValidID(n.ID) || !finite(n.Position.X) || !finite(n.Position.Y) || (n.Data.Kind != "image" && n.Data.Kind != "video" && n.Data.Kind != "audio" && n.Data.Kind != "text") || utf8.RuneCountInString(n.Data.Name) > 255 || strings.TrimSpace(n.Data.Name) == "" || utf8.RuneCountInString(n.Data.Prompt) > 10000 || utf8.RuneCountInString(n.Data.Text) > 10000 {
+		if !ValidID(n.ID) || !finite(n.Position.X) || !finite(n.Position.Y) || (n.Data.Kind != "image" && n.Data.Kind != "video" && n.Data.Kind != "audio" && n.Data.Kind != "text") || utf8.RuneCountInString(n.Data.Name) > 255 || strings.TrimSpace(n.Data.Name) == "" || utf8.RuneCountInString(n.Data.Text) > 10000 {
 			return ErrInvalid
 		}
 		if _, ok := nodes[n.ID]; ok {

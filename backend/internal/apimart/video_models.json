@@ -117,6 +117,7 @@
   },
   {
     "modelId": "seedance-2.0",
+    "maxPromptCharacters": 4000,
     "name": "Seedance 2.0",
     "group": "candidate",
     "document": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-0/generation",
@@ -197,6 +198,7 @@
   },
   {
     "modelId": "seedance-2.0-fast",
+    "maxPromptCharacters": 4000,
     "name": "Seedance 2.0 Fast",
     "group": "primary",
     "document": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-0/generation",
@@ -669,6 +671,7 @@
   },
   {
     "modelId": "wan3.0-video",
+    "maxPromptCharacters": 20000,
     "name": "Wan 3.0",
     "group": "primary",
     "document": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation",
@@ -753,6 +756,7 @@
   },
   {
     "modelId": "wan3.0-video-prime",
+    "maxPromptCharacters": 20000,
     "name": "Wan 3.0 Prime",
     "group": "candidate",
     "document": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation",
@@ -837,6 +841,7 @@
   },
   {
     "modelId": "MiniMax-H3",
+    "maxPromptCharacters": 7000,
     "name": "MiniMax H3",
     "group": "primary",
     "document": "https://docs.apimart.ai/en/api-reference/videos/minimax-h3/generation",
@@ -910,6 +915,7 @@
   },
   {
     "modelId": "MiniMax-H3-Max",
+    "maxPromptCharacters": 7000,
     "name": "MiniMax H3 Max",
     "group": "primary",
     "document": "https://docs.apimart.ai/en/api-reference/videos/minimax-h3/max",

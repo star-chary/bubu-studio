@@ -157,7 +157,7 @@ func registerMCP(router *gin.Engine, db *persistence.Store, assetStore AssetStor
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, IdempotentHint: false},
 	}, g.createCanvasNode)
 	transport := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return sdkServer }, &mcp.StreamableHTTPOptions{
-		Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 32 << 10,
+		Stateless: true, JSONResponse: true, MaxRequestBodyBytes: maxGenerationBodyBytes,
 		// We enforce the exact configured Host below, including behind local Nginx.
 		DisableLocalhostProtection: true,
 	})

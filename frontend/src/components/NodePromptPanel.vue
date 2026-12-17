@@ -7,7 +7,7 @@ import { DEFAULT_IMAGE_MODEL, normalizeImageOptions, type ImageModelId, type Ima
 import { VIDEO_MODEL, normalizeVideoOptions, videoModelDefinition, type VideoMode, type VideoModelId, type VideoOptions } from '../models/videoModels'
 import PromptEditor from './PromptEditor.vue'
 import { generationStatusLabel } from '../canvas/generationStatus'
-import { draftParts, hasPromptReferences, MAX_GENERATION_PROMPT_CHARACTERS, type MentionCandidate, type PromptPart } from '../canvas/prompt'
+import { draftParts, hasPromptReferences, type GenerationPrompt, type MentionCandidate, type PromptPart } from '../canvas/prompt'
 import { usePromptOptimization } from '../canvas/usePromptOptimization'
 import { apimartReferenceSummary } from '../canvas/videoReferences'
 import { type ModelSelection } from '../models/modelCatalog'
@@ -22,7 +22,7 @@ const props = defineProps<{
   nodeName: string
   kind: MediaKind
   modelValue: string
-  effectivePrompt: string
+  effectivePrompt: GenerationPrompt
   promptParts?: PromptPart[]
   candidates: MentionCandidate[]
   addReference: (id: string) => string
@@ -89,8 +89,9 @@ const apimartImage = computed(() => props.kind === 'image' && provider.value ===
 const textVideo = computed(() => props.kind === 'video' && (provider.value === 'ark' || apimartVideo.value) && selectedVideoMode.value === 'text')
 
 const generating = computed(() => props.generation?.status === 'generating')
-const promptLength = computed(() => [...props.effectivePrompt.trim()].length)
-const promptTooLong = computed(() => promptLength.value > MAX_GENERATION_PROMPT_CHARACTERS)
+const promptLength = computed(() => props.effectivePrompt.length)
+const promptLimit = computed(() => props.effectivePrompt.limit)
+const promptTooLong = computed(() => promptLimit.value !== undefined && promptLength.value > promptLimit.value)
 const hasMentions = computed(() => hasPromptReferences(props.promptParts))
 const mentionError = computed(() => textVideo.value ? '' : props.promptParts?.some((part) => part.type === 'reference' && !props.candidates.some((c) => c.id === part.nodeId && c.selected && !c.error)) ? '提示词中的素材标签已失效，请重新选择参考素材' : '')
 const selectedVideoModel = computed(() => props.videoModel ?? VIDEO_MODEL)
@@ -103,7 +104,8 @@ const optimizationDraft = computed(() => {
     nodeId: props.nodeId,
     kind: props.kind,
     parts: draftParts({ prompt: props.modelValue, promptParts: props.promptParts }),
-    maxCharacters: MAX_GENERATION_PROMPT_CHARACTERS - (prefix ? [...prefix].length + 2 : 0),
+    labels: props.effectivePrompt.labels,
+    maxCharacters: promptLimit.value === undefined ? undefined : promptLimit.value - (prefix ? [...prefix].length + 2 : 0),
     referenceIds: props.references.map((reference) => reference.id),
     videoMode: props.kind === 'video' ? selectedVideoMode.value : undefined,
     firstFrameId: props.firstFrameId,
@@ -324,7 +326,7 @@ onBeforeUnmount(() => {
     <button v-if="generation?.taskStatus === 'storage_failed'" class="retry-video-storage" type="button" @click="emit('retryStorage')">重试保存视频</button>
     <p v-if="generation?.error" class="generation-error" role="alert">{{ generation.error }}</p>
     <p v-if="generation?.errorCode === 'SUBMISSION_UNKNOWN'" class="generation-hint" role="status">再次点击生成会创建新任务，原任务可能已受理并产生费用，请先核查原任务。</p>
-    <p v-if="canGenerate && ((kind === 'image' && referenceError) || promptTooLong)" class="generation-hint">{{ promptTooLong ? `提示词最多 ${MAX_GENERATION_PROMPT_CHARACTERS} 字` : referenceError }}</p>
+    <p v-if="canGenerate && ((kind === 'image' && referenceError) || promptTooLong)" class="generation-hint">{{ promptTooLong ? `提示词最多 ${promptLimit} 字` : referenceError }}</p>
     <p v-else-if="apimartImage && promptLength && !inputReady && persistenceEnabled && !mentionError" class="generation-hint">模型参数不完整或无效，请重新选择参数后生成</p>
     <p v-else-if="kind === 'image' && references.length && !hasMentions && (canGenerate || provider === 'apimart')" class="generation-hint">将使用以上 {{ references.length }} 张参考图片{{ provider === 'ark' ? `，生成${image.count === 1 ? '单张图片' : `${image.count} 张图片`}` : '' }}</p>
     <template v-if="kind === 'video'">

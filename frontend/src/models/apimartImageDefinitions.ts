@@ -2,6 +2,7 @@ import definitions from '../../../backend/internal/apimart/image_models.json' wi
 
 export interface APIMartImageDefinition {
   modelId: string
+  maxPromptCharacters?: number
   maxReferenceImages: number
   maxReferenceBytes?: number
   maxSingleReferenceBytes?: number

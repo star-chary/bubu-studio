@@ -239,7 +239,14 @@ func TestMCPListedTextModelsCanBeConfiguredAndQuoted(t *testing.T) {
 		}
 		nodeID := identity.ID()
 		created, _ := callMCPResult[createCanvasNodeOutput](t, session, "create_canvas_node", map[string]any{"canvasId": canvasID, "nodeId": nodeID, "kind": model.Kind})
-		patch := map[string]any{"prompt": "一只海边的小猫", "model": map[string]any{"provider": model.Provider, "modelId": model.ModelID}}
+		prompt := "一只海边的小猫"
+		if model.ModelID == "muse-video-2-ext" {
+			prompt = strings.Repeat("海", 12001)
+		}
+		if model.MaxPromptCharacters != persistence.PromptLimit(model.Provider, model.Kind, model.ModelID) {
+			t.Fatalf("wrong prompt limit for %s", model.ModelID)
+		}
+		patch := map[string]any{"prompt": prompt, "model": map[string]any{"provider": model.Provider, "modelId": model.ModelID}}
 		if model.Kind == "video" {
 			patch["videoMode"] = "text"
 		}
