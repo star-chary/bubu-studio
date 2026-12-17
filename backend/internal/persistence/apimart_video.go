@@ -22,7 +22,11 @@ func validateTaskProvider(node Node, input Input, kind string) error {
 	if enabled && kind == "image" && node.Data.ModelSelection.ModelID == "gemini-nano-banana-2.1" && input.Provider == ProviderAPIMart {
 		return validateNanoSelection(node.Data.ModelSelection, input)
 	}
-	if !enabled || input.Provider != ProviderAPIMart || input.Model != node.Data.ModelSelection.ModelID {
+	requested, saved := input.Model, node.Data.ModelSelection.ModelID
+	if kind == "video" {
+		requested, saved = apimart.CanonicalVideoID(requested), apimart.CanonicalVideoID(saved)
+	}
+	if !enabled || input.Provider != ProviderAPIMart || requested != saved {
 		return ErrModelGenerationNotEnabled
 	}
 	return nil

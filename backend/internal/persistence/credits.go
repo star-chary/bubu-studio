@@ -205,7 +205,7 @@ func (s *Store) QuoteCredits(ctx context.Context, userID, kind string, input Inp
 			switch ref.Kind {
 			case "image":
 				imageCount++
-				if definition.MotionControl || input.Model == "muse-video-ext" {
+				if definition.MotionControl || definition.MaxReferenceBytes > 0 {
 					var asset storage.Asset
 					if err := s.Pool.QueryRow(ctx, `SELECT metadata FROM assets WHERE key=$1 AND canvas_id=$2`, ref.AssetKey, input.CanvasID).Scan(&asset); err != nil {
 						return CreditQuote{}, mapError(err)

@@ -5,6 +5,7 @@ import type { VideoMode } from './videoModels'
 // Shared with the Go adapter at build time; entering a canvas needs no request.
 export interface APIMartVideoDefinition {
   modelId: string
+  legacyModelId?: string
   name: string
   group: CatalogModel['group']
   document: string
@@ -22,7 +23,8 @@ export interface APIMartVideoDefinition {
 
 export const APIMART_VIDEO_MODELS = definitions as unknown as readonly APIMartVideoDefinition[]
 export function apimartVideoDefinition(id?: string): APIMartVideoDefinition | undefined {
-  return APIMART_VIDEO_MODELS.find((model) => model.modelId === id)
+  if (!id) return undefined
+  return APIMART_VIDEO_MODELS.find((model) => model.modelId === id || model.legacyModelId === id)
 }
 
 export function apimartVideoModes(id?: string): readonly VideoMode[] {

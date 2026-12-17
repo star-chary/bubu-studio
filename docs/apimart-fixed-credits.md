@@ -1,5 +1,7 @@
 # APIMart 固定积分报价
 
+2026-12-17 `apimart-2026-12-17-v10` 将 [Muse Video 2.0 Ext](./apimart-muse-video.md) 更新为按秒计费。旧 ID 兼容新参数和新报价，历史已受理任务保留原价。
+
 2026-12-17 价格版本更新为 `apimart-2026-12-17-v9`，保留型号的单价不变。下架 Kling 2.6 和 3.x 系列、Vidu、SkyReels、HappyHorse、Veo、PixVerse、Grok 的视频型号，以及 Qwen 和 FLUX 的图片型号。FLUX 3 Video 和提示词优化使用的 Qwen 文本模型继续使用。
 
 画布菜单、MCP 可选型号以及新任务报价均按 `billing_models.json` 过滤。保留原型号定义以兼容历史草稿和已有任务。下架前取得的报价不能用于新建任务，旧画布需要重新选择可用型号才能再次生成。以下注明日期的历史发布记录只描述当时状态。
@@ -22,7 +24,7 @@
 
 ## 价格与显示范围
 
-价格表 [`billing_models.json`](../backend/internal/apimart/billing_models.json) 同时用于后端核价和前端菜单。它记录 APIMart 公开价格中的**黄金会员美元价格**，整数单位为千万分之一美元；图片单价按张，多数视频单价按秒，Muse Video 按次；参考图存在额外费用时另计。原有价格依据 [APIMart 价格中心](https://apimart.ai/zh/pricing) 与各模型价格页面在 2026-10-28 的公开信息，视频输入和动作控制价格使用 2026-10-29 快照，Seedance 2.5 的 720p / 1080p 使用 2026-11-07 预估价格。站点账户实际会员等级、价格变化和汇率尚未通过真实账单核对。
+价格表 [`billing_models.json`](../backend/internal/apimart/billing_models.json) 同时用于后端核价和前端菜单。它记录 APIMart 公开价格中的**黄金会员美元价格**，整数单位为千万分之一美元；图片单价按张，视频单价按秒；参考图存在额外费用时另计。原有价格依据 [APIMart 价格中心](https://apimart.ai/zh/pricing) 与各模型价格页面在 2026-10-28 的公开信息，视频输入和动作控制价格使用 2026-10-29 快照，Seedance 2.5 的 720p / 1080p 使用 2026-11-07 预估价格。站点账户实际会员等级、价格变化和汇率尚未通过真实账单核对。
 
 按现有积分尺度，使用固定换算假设 `1 美元 = 7.2 元`，延续方舟积分公式：
 
@@ -34,14 +36,14 @@
 
 当前开放 6 个 APIMart 图片选项，分别为 Seedream 5.5、Muse Image、Seedream 5.0 Lite、Seedream 5.0 Pro、Nano Banana 2.1 和 Z Image Turbo。Muse Image 按张计价。Seedream 5.5 从第一张参考图起计价，Seedream Pro 从第二张参考图起计价。其他开放图片模型按所选清晰度的单张价格核算。除 Nano 的 2 / 4 张外，多张生成按独立单图任务提交，页面显示单张积分乘张数的总额；中途余额或报价变化时，可能只提交成功一部分，并停止后续提交。Nano 批量一次冻结总额并提交一次供应商任务。
 
-当前开放 11 个视频模型，包括 Muse Video、Seedance 2.5 / 2.0 / 2.0 Fast、Kling V4.5 Preview / 4.0、Wan 3.0 / Prime、MiniMax H3 / H3 Max 和 FLUX 3 Video。Muse Video 按次计价，其他视频按已开放的清晰度和指定时长报价。MiniMax 的参考图片按价格表计入。Seedance 视频参考按[参考视频接入](./apimart-video-reference.md)计价。Wan 不开放自动时长。APIMart 参考音频仍未开放。
+当前开放 11 个视频模型，包括 Muse Video 2.0 Ext、Seedance 2.5 / 2.0 / 2.0 Fast、Kling V4.5 Preview / 4.0、Wan 3.0 / Prime、MiniMax H3 / H3 Max 和 FLUX 3 Video。视频按已开放的清晰度和指定时长报价。MiniMax 的参考图片按价格表计入。Seedance 视频参考按[参考视频接入](./apimart-video-reference.md)计价。Wan 不开放自动时长。APIMart 参考音频仍未开放。
 
 报价例子（黄金价快照和上述换算假设）：
 
 | 选择 | 平台积分 |
 | --- | ---: |
 | Muse Image，1 张 | 2 |
-| Muse Video，720p，约 10 秒，有声，1 次 | 6 |
+| Muse Video 2.0 Ext，720p，4 / 10 / 30 秒 | 10 / 22 / 64 |
 | Seedream 5.5，1K / 1.5K，0 / 2 张参考图 | 4 / 6 |
 | Seedream 5.5，2K，0 / 1 张参考图 | 4 / 6 |
 | Nano Banana 2.1 Ext，1K / 2K / 4K，1 张 | 4 |

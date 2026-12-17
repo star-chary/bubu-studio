@@ -52,7 +52,7 @@ function basicParameters(definition, mode) {
   for (const field of definition.parameters) {
     let value = field.kind === 'fixed' ? field.fixed : field.default
     if (field.role === 'duration') value = field.enum ? Math.min(...field.enum) : field.minimum
-    if (field.role === 'resolution') value = field.enum[0]
+    if (field.role === 'resolution' && field.kind !== 'fixed') value = field.enum[0]
     if (field.role === 'ratio') value = field.enum.includes('16:9') ? '16:9' : field.enum[0]
     if (field.role === 'audio' && field.kind !== 'fixed') value = false
     values[field.key] = value

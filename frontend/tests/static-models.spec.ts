@@ -48,7 +48,7 @@ test('固定清单只包含采纳的主力与候选，基础参数都有文档�
     'seedream-5-5', 'muse-image-ext', 'seedream-5-0-lite', 'seedream-5-0-pro', 'gemini-nano-banana-2.1', 'z-image-turbo',
   ])
   expect(catalogModelsFor('video').map((m) => m.modelId)).toEqual([
-    'muse-video-ext', 'seedance-2.5', 'seedance-2.0', 'seedance-2.0-fast', 'kling-v4.5-preview', 'kling-v4',
+    'muse-video-2-ext', 'seedance-2.5', 'seedance-2.0', 'seedance-2.0-fast', 'kling-v4.5-preview', 'kling-v4',
     'wan3.0-video', 'wan3.0-video-prime', 'MiniMax-H3', 'MiniMax-H3-Max', 'flux-3-video',
   ])
   expect(new Set(STATIC_MODELS.map((model) => model.optionId)).size).toBe(STATIC_MODELS.length)
@@ -149,6 +149,20 @@ test('有价格疑义的图片型号从菜单隐藏，历史草稿保留', async
   expect(db.selection()).toEqual(original)
   await expect(page.getByRole('button', { name: '生成暂未接入' })).toBeDisabled()
   expect(db.forbidden()).toBe(0)
+})
+
+test('旧 Muse ID 解析为同一模型，菜单只出现一次', async ({ page }) => {
+  const original: ModelSelection = { provider: 'apimart', modelId: 'muse-video-ext', parameters: { duration: 10, aspect_ratio: 'auto', resolution: '720p', audio: true, n: 1 } }
+  const db = await setupCanvas(page, 'video', original)
+  await expect(selector(page)).toContainText('Muse Video 2.0 Ext')
+  await selector(page).click()
+  await expect(page.getByRole('option', { name: /Muse Video/ })).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  const dialog = await parameters(page, 'video')
+  await expect(dialog.getByRole('slider')).toHaveValue('10')
+  await expect(dialog.getByRole('slider')).toHaveAttribute('min', '4')
+  await expect(dialog.getByRole('slider')).toHaveAttribute('max', '30')
+  expect(db.selection()).toEqual(original)
 })
 
 test('历史基础字段别名能回显，编辑只替换该项，未展示高级字段仍保存', async ({ page }, info) => {

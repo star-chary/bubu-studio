@@ -149,12 +149,9 @@
 
 ## 视频
 
-### Muse Video
+### Muse Video 2.0 Ext
 
-- 分组：常用；上游型号：`muse-video-ext`；来源：[APIMart 模型说明](https://apimart.ai/zh/model/muse-video)。
-- 功能：文生视频、最多 9 张参考图；参考图原始大小合计不超过 11 MiB，并受项目视频素材校验限制。
-- 比例：自动 / 1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 3:2 / 2:3；自动时省略 `aspect_ratio`。
-- 生成数量、时长和清晰度固定为 1 段、约 10 秒和 720p；默认有声，界面隐藏声音开关，请求省略声音字段。
+[APIMart 模型文档](https://docs.apimart.ai/cn/api-reference/videos/muse-video-ext/generation) 指定 `muse-video-2-ext`，兼容 `muse-video-ext`。支持文生、单首帧、1–10 张普通参考图，合计不超过 11 MiB。每段 720p，4–30 秒，默认 10 秒，固定有声。比例与字段见 [Muse 视频生成说明](./apimart-muse-video.md)。
 
 ### Seedance 2.5
 

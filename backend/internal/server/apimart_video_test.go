@@ -72,10 +72,10 @@ func TestMuseVideoHTTPQuoteReferenceLimitAndReservation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	body := map[string]any{"taskId": identity.ID(), "canvasId": canvasID, "nodeId": nodeID, "provider": "apimart", "model": "muse-video-ext", "mode": "reference", "prompt": "A moving boat", "parameters": map[string]any{"aspect_ratio": "auto", "duration": 10, "resolution": "720p", "n": 1, "audio": true}, "references": []persistence.Reference{{NodeID: imageA, AssetKey: "muse-video-a", Kind: "image"}, {NodeID: imageB, AssetKey: "muse-video-b", Kind: "image"}}}
+	body := map[string]any{"taskId": identity.ID(), "canvasId": canvasID, "nodeId": nodeID, "provider": "apimart", "model": "muse-video-2-ext", "mode": "reference", "prompt": "A moving boat", "parameters": map[string]any{"aspect_ratio": "auto", "duration": 10, "resolution": "720p", "n": 1, "audio": true}, "references": []persistence.Reference{{NodeID: imageA, AssetKey: "muse-video-a", Kind: "image"}, {NodeID: imageB, AssetKey: "muse-video-b", Kind: "image"}}}
 	quote := quoteAPIMart(t, h, owner, "video", body)
-	if quote.Points != 6 {
-		t.Fatalf("expected six points per generation: %+v", quote)
+	if quote.Points != 22 {
+		t.Fatalf("expected 22 points for ten seconds: %+v", quote)
 	}
 	if _, err := db.Pool.Exec(t.Context(), `UPDATE assets SET metadata=jsonb_set(metadata,'{bytes}',to_jsonb($2::bigint)) WHERE key=$1`, "muse-video-b", (6<<20)+1); err != nil {
 		t.Fatal(err)
@@ -94,7 +94,7 @@ func TestMuseVideoHTTPQuoteReferenceLimitAndReservation(t *testing.T) {
 	w := authRequest(h, owner, http.MethodPost, "/api/videos/generations", body, nil)
 	assertStatus(t, w, 202)
 	var task persistence.Task
-	if json.Unmarshal(w.Body.Bytes(), &task) != nil || task.Input.GenerateAudio == nil || !*task.Input.GenerateAudio || task.Input.Duration != 10 || task.Input.Resolution != "720p" || task.CreditPoints != 6 || task.CreditStatus != "reserved" || len(task.Bindings) != 2 {
+	if json.Unmarshal(w.Body.Bytes(), &task) != nil || task.Input.GenerateAudio == nil || !*task.Input.GenerateAudio || task.Input.Duration != 10 || task.Input.Resolution != "720p" || task.CreditPoints != 22 || task.CreditStatus != "reserved" || len(task.Bindings) != 2 {
 		t.Fatalf("unexpected Muse task: %s", w.Body.String())
 	}
 	assertStatus(t, authRequest(h, owner, http.MethodPost, "/api/videos/generations", body, nil), 202)

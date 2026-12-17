@@ -123,7 +123,7 @@ func (c *Client) CreateVideo(ctx context.Context, in ark.VideoRequest) (string, 
 	req.GetBody = nil
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	req.Header.Set("Content-Type", "application/json")
-	if in.Model == "muse-video-ext" && in.TaskID != "" {
+	if payload["model"] == "muse-video-2-ext" && in.TaskID != "" {
 		req.Header.Set("Idempotency-Key", in.TaskID)
 	}
 	req, trace := traceSubmission(req)

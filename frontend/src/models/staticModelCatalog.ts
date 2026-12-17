@@ -98,8 +98,10 @@ export function catalogModelsFor(category: 'image' | 'video'): CatalogModel[] { 
 // modelId 是供应商身份；optionId 只用于菜单，同一 Midjourney 接口有四个版本选项。
 export function catalogModelFor(modelId: string, category: 'image' | 'video', parameters?: Record<string, unknown>, videoMode?: VideoMode): CatalogModel | undefined {
   if (modelId !== 'midjourney') {
-    const model = models.find((item) => item.category === category && item.optionId === modelId)
-    const definition = videoMode === 'image' ? apimartVideoDefinition(modelId) : undefined
+    const video = category === 'video' ? apimartVideoDefinition(modelId) : undefined
+    const optionId = video?.modelId ?? modelId
+    const model = models.find((item) => item.category === category && item.optionId === optionId)
+    const definition = videoMode === 'image' ? video : undefined
     const overrides = definition?.imageParameters
     if (!model?.parameters || (!overrides && !definition?.omitImageRatio)) return model
     // The first frame determines the output shape. Keep the text ratio in the draft.

@@ -32,7 +32,7 @@ async function setup(page: Page, reference?: 'image' | 'audio' | 'video' | 'mixe
   const quoteInputs: TaskInput[] = []
   let quotes = 0
   await page.route('**/api/credits', (route) => route.fulfill({ json: { available: 200, reserved: 0 } }))
-  await page.route('**/api/credits/quote', (route) => { const input = route.request().postDataJSON(); quotes++; quoteInputs.push(input); return route.fulfill({ json: { points: input.model === 'muse-video-ext' ? 6 : 124, priceVersion: 'apimart-test-v1' } }) })
+  await page.route('**/api/credits/quote', (route) => { const input = route.request().postDataJSON(); quotes++; quoteInputs.push(input); return route.fulfill({ json: { points: input.model === 'muse-video-2-ext' ? 64 : 124, priceVersion: 'apimart-test-v1' } }) })
   await page.route('**/api/persistence/config', (route) => route.fulfill({ json: { enabled: true } }))
   await page.route('**/api/assets/content?*', (route) => { const video = route.request().url().includes('key=output') || ((reference === 'video' || reference === 'mixed') && route.request().url().includes('key=source')); return route.fulfill({ body: video ? mp4 : png, contentType: video ? 'video/mp4' : 'image/png' }) })
   await page.route('**/api/canvases**', (route) => {
@@ -229,32 +229,36 @@ test('Kling V4.5 Preview 图生按首帧比例生成，切回文生保留比例'
   expect(state.submissions[0]!.parameters).not.toHaveProperty('aspect_ratio')
 })
 
-test('Muse Video 保留默认有声且隐藏音频开关，按次报价并提交参考图', async ({ page }) => {
+test('Muse Video 保留默认有声且隐藏音频开关，按秒报价并提交参考图', async ({ page }) => {
   const state = await setup(page, 'image')
-  await chooseModel(page, 'Muse Video')
+  await chooseModel(page, 'Muse Video 2.0 Ext')
   await editor(page).fill('Make the boat move slowly.')
   await page.getByRole('button', { name: /^视频参数，/ }).click()
   const dialog = page.getByRole('dialog', { name: '视频参数' })
   await expect(dialog.getByRole('checkbox', { name: '生成音频' })).toHaveCount(0)
   await expect(dialog.getByRole('group', { name: '生成音频' })).toHaveCount(0)
   await expect(dialog).toContainText('720P')
-  await expect(dialog).toContainText('10')
+  await dialog.getByRole('radio', { name: '21:9', exact: true }).check()
+  const seconds = dialog.getByRole('spinbutton', { name: '视频时长', exact: true })
+  await seconds.fill('30')
+  await seconds.blur()
   await page.keyboard.press('Escape')
-  await expect(page.locator('.credit-cost-trigger')).toHaveText('6')
+  await expect.poll(() => state.quoteInputs.at(-1)).toMatchObject({ model: 'muse-video-2-ext', duration: 30 })
+  await expect(page.locator('.credit-cost-trigger')).toHaveText('64')
   await generate(page).click()
   await expect.poll(() => state.submissions.length).toBe(1)
-  expect(state.submissions[0]).toMatchObject({ model: 'muse-video-ext', mode: 'reference', duration: 10, resolution: '720p', generateAudio: true, acceptedPoints: 6, parameters: { aspect_ratio: 'auto', n: 1, audio: true }, references: [{ nodeId: sourceID, assetKey: 'source', kind: 'image' }] })
+  expect(state.submissions[0]).toMatchObject({ model: 'muse-video-2-ext', mode: 'reference', duration: 30, resolution: '720p', generateAudio: true, acceptedPoints: 64, parameters: { aspect_ratio: '21:9', n: 1, audio: true }, references: [{ nodeId: sourceID, assetKey: 'source', kind: 'image' }] })
   await expect(page.getByRole('article', { name: '中转站视频', exact: true }).locator('video')).toHaveJSProperty('readyState', 4)
 })
 
 test('Muse Video 参考图片超过 11 MiB 时不报价或提交', async ({ page }) => {
   const state = await setup(page, 'image', 2, true, { width: 854, height: 480 }, 11 * 1024 * 1024 + 1)
-  await chooseModel(page, 'Muse Video')
+  await chooseModel(page, 'Muse Video 2.0 Ext')
   await editor(page).fill('Make the boat move slowly.')
   await expect(page.getByText(/参考图片大小无效或总大小超过 11 MiB/)).toBeVisible()
   await expect(generate(page)).toBeDisabled()
   expect(state.submissions).toHaveLength(0)
-  expect(state.quoteInputs.filter((input) => input.model === 'muse-video-ext')).toHaveLength(0)
+  expect(state.quoteInputs.filter((input) => input.model === 'muse-video-2-ext')).toHaveLength(0)
 })
 
 test('统一三项功能按型号置灰，尚未接入的专用工作流型号不进入列表', async ({ page }) => {
@@ -317,8 +321,8 @@ test('切换模型保留兼容功能，不兼容时选择已支持的默认功�
   await page.getByRole('option', { name: /^图生视频/ }).click()
   await chooseModel(page, 'Kling 4.0')
   await expect(page.getByRole('button', { name: /^选择视频生成类型，当前图生视频/ })).toBeVisible()
-  await chooseModel(page, 'Muse Video')
-  await expect(page.getByRole('button', { name: /^选择视频生成类型，当前文生视频/ })).toBeVisible()
+  await chooseModel(page, 'Muse Video 2.0 Ext')
+  await expect(page.getByRole('button', { name: /^选择视频生成类型，当前图生视频/ })).toBeVisible()
   await expect(editor(page)).toHaveText('A geometric animation.')
   expect(state.canvas.snapshot.nodes[0]!.data.referenceIds).toEqual([sourceID])
 })

@@ -46,7 +46,7 @@ func Billable(kind, model string) bool {
 		return ok
 	}
 	if kind == "video" {
-		_, ok := billing.Videos[model]
+		_, ok := billing.Videos[CanonicalVideoID(model)]
 		return ok
 	}
 	return false
@@ -62,8 +62,8 @@ func FixedCredits(kind, model, resolution string, duration int, audio bool, refe
 	case "image":
 		entry, ok = billing.Images[model]
 	case "video":
-		entry, ok = billing.Videos[model]
 		definition, defined := VideoDefinition(model)
+		entry, ok = billing.Videos[definition.ModelID]
 		if !defined || duration <= 0 || duration > definition.MaxDuration() {
 			return 0, false
 		}
@@ -99,8 +99,8 @@ func FixedCredits(kind, model, resolution string, duration int, audio bool, refe
 // output plus input. inputSeconds must be the conservative ceiling of the
 // server-measured total reference duration, not a client-supplied value.
 func FixedVideoReferenceCredits(model, resolution string, duration, inputSeconds int) (int64, bool) {
-	entry, ok := billing.Videos[model]
 	definition, defined := VideoDefinition(model)
+	entry, ok := billing.Videos[definition.ModelID]
 	if !ok || !defined || duration <= 0 || duration > definition.MaxDuration() || inputSeconds <= 0 || float64(inputSeconds) > definition.MaxReferenceVideoSeconds {
 		return 0, false
 	}

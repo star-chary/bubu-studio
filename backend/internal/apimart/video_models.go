@@ -41,6 +41,7 @@ type VideoParameter struct {
 }
 
 type VideoModelDefinition struct {
+	LegacyModelID            string           `json:"legacyModelId"`
 	ModelID                  string           `json:"modelId"`
 	Name                     string           `json:"name"`
 	GenerationEnabled        bool             `json:"generationEnabled"`
@@ -77,8 +78,26 @@ var videoModels = func() map[string]VideoModelDefinition {
 	return out
 }()
 
+// Old canvas snapshots keep their original IDs. Only advertise the current model.
+var videoAliases = func() map[string]string {
+	aliases := make(map[string]string)
+	for _, model := range videoModels {
+		if model.LegacyModelID != "" {
+			aliases[model.LegacyModelID] = model.ModelID
+		}
+	}
+	return aliases
+}()
+
+func CanonicalVideoID(id string) string {
+	if current, ok := videoAliases[id]; ok {
+		return current
+	}
+	return id
+}
+
 func VideoDefinition(id string) (VideoModelDefinition, bool) {
-	m, ok := videoModels[id]
+	m, ok := videoModels[CanonicalVideoID(id)]
 	return m, ok && m.GenerationEnabled && len(m.Modes) > 0
 }
 
@@ -293,7 +312,7 @@ func videoPayload(in ark.VideoRequest) (map[string]any, bool) {
 	if len(images) > limit || len(videos) > m.MaxReferenceVideos || (len(videos) > 0 && in.Mode != "reference") {
 		return nil, false
 	}
-	out := map[string]any{"model": in.Model, "prompt": in.Prompt}
+	out := map[string]any{"model": m.ModelID, "prompt": in.Prompt}
 	for _, p := range m.Parameters {
 		if slices.Contains(m.OmitParameters, p.Key) || (in.Mode == "image" && m.OmitImageRatio && p.Role == "ratio") {
 			continue

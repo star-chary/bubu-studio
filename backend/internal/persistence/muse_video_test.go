@@ -44,12 +44,12 @@ func TestMuseVideoWorkerRoutesReferenceAndSettlesOneGeneration(t *testing.T) {
 	if err := db.RecordAsset(ctx, asset); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.GrantCredits(ctx, testUserID, 20, "muse-video-test"); err != nil {
+	if err := db.GrantCredits(ctx, testUserID, 50, "muse-video-test"); err != nil {
 		t.Fatal(err)
 	}
 	input := Input{Provider: ProviderAPIMart, Model: "muse-video-ext", Mode: "reference", Prompt: "A moving boat", CanvasID: canvasID, NodeID: nodeID, Parameters: map[string]any{}, References: []Reference{{NodeID: promptSourceID, AssetKey: asset.Key, Kind: "image"}}}
 	quote, err := db.QuoteCredits(ctx, testUserID, "video", input)
-	if err != nil || quote.Points != 6 {
+	if err != nil || quote.Points != 22 {
 		t.Fatalf("quote: %+v %v", quote, err)
 	}
 	id := "62626262-6262-4262-8262-626262626262"
@@ -62,7 +62,7 @@ func TestMuseVideoWorkerRoutesReferenceAndSettlesOneGeneration(t *testing.T) {
 	task := awaitVideo(t, db, id, "succeeded")
 	request, limits := <-fake.requests, <-fake.limits
 	account, err := db.Credits(ctx, testUserID)
-	if err != nil || task.CreditStatus != "settled" || account != (CreditAccount{Available: 14}) || fake.creates.Load() != 1 || fake.queries.Load() != 1 || fake.saves.Load() != 1 {
+	if err != nil || task.CreditStatus != "settled" || account != (CreditAccount{Available: 28}) || fake.creates.Load() != 1 || fake.queries.Load() != 1 || fake.saves.Load() != 1 {
 		t.Fatalf("incorrect video settlement: task=%+v account=%+v err=%v", task, account, err)
 	}
 	if request.Model != "muse-video-ext" || request.Duration != 10 || request.Resolution != "720p" || !request.GenerateAudio || len(request.References) != 1 || limits.MaxImageBytes != 11<<20 {
