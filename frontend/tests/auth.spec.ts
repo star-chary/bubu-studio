@@ -220,7 +220,7 @@ test('保存时登录过期保留草稿，停止后台请求，同账号登录�
     return route.fulfill({ json: canvas })
   })
   await page.goto(`/?canvas=${canvasID}`)
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.getByRole('article', { name: '图片节点 1', exact: true }).click({ position: { x: 60, y: 70 } })
   await page.getByRole('textbox').fill('过期期间不能丢失的草稿')
   await expect(page.getByRole('heading', { name: '继续你的创作' })).toBeVisible()
@@ -232,7 +232,7 @@ test('保存时登录过期保留草稿，停止后台请求，同账号登录�
   rejectSave = false
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '重新登录并继续' }).click()
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.getByRole('article', { name: '图片节点 1', exact: true }).click({ position: { x: 60, y: 70 } })
   await expect(page.getByRole('textbox')).toHaveText('过期期间不能丢失的草稿')
   expect(saves).toBeGreaterThan(0)

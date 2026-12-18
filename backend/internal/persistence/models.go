@@ -77,15 +77,22 @@ type NodeData struct {
 	// A pending, authenticated copy from an immutable asset in the same canvas.
 	CopySourceKey string `json:"copySourceKey,omitempty"`
 }
+type CanvasGroup struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
 type Node struct {
+	GroupID  string   `json:"groupId,omitempty"`
 	ID       string   `json:"id"`
 	Position Position `json:"position"`
 	Data     NodeData `json:"data"`
 }
 type Snapshot struct {
-	Nodes         []Node   `json:"nodes"`
-	Viewport      Viewport `json:"viewport"`
-	FormatVersion int      `json:"formatVersion,omitempty"`
+	Groups        []CanvasGroup `json:"groups,omitempty"`
+	Nodes         []Node        `json:"nodes"`
+	Viewport      Viewport      `json:"viewport"`
+	FormatVersion int           `json:"formatVersion,omitempty"`
 }
 type Canvas struct {
 	ID        string          `json:"id"`
@@ -216,8 +223,37 @@ func validateModelSelection(sel *ModelSelection) error {
 
 func (s Snapshot) Validate() error {
 	finite := func(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) && math.Abs(v) <= 1e7 }
-	if s.Nodes == nil || len(s.Nodes) > 300 || !finite(s.Viewport.X) || !finite(s.Viewport.Y) || s.Viewport.Zoom < .25 || s.Viewport.Zoom > 20 || s.FormatVersion < 0 || s.FormatVersion > 1 {
+	if s.Nodes == nil || len(s.Nodes) > 300 || !finite(s.Viewport.X) || !finite(s.Viewport.Y) || s.Viewport.Zoom < .25 || s.Viewport.Zoom > 20 || s.FormatVersion < 0 || s.FormatVersion > 2 {
 		return ErrInvalid
+	}
+	if len(s.Groups) > len(s.Nodes) || len(s.Groups) > 0 && s.FormatVersion < 2 {
+		return ErrInvalid
+	}
+	// Group membership is independent of media and text references.
+	groups := make(map[string]bool, len(s.Groups))
+	for _, group := range s.Groups {
+		if _, exists := groups[group.ID]; exists || !ValidID(group.ID) || strings.TrimSpace(group.Name) == "" || utf8.RuneCountInString(group.Name) > 80 {
+			return ErrInvalid
+		}
+		switch group.Color {
+		case "gray", "teal", "blue", "indigo", "purple", "green", "yellow", "orange", "red", "pink":
+		default:
+			return ErrInvalid
+		}
+		groups[group.ID] = false
+	}
+	for _, node := range s.Nodes {
+		if node.GroupID != "" {
+			if _, ok := groups[node.GroupID]; !ok {
+				return ErrInvalid
+			}
+			groups[node.GroupID] = true
+		}
+	}
+	for _, used := range groups {
+		if !used {
+			return ErrInvalid
+		}
 	}
 	nodes := map[string]Node{}
 	for _, n := range s.Nodes {

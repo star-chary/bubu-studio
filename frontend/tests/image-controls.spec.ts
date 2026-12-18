@@ -53,7 +53,7 @@ async function setup(page: Page, available = 200) {
   const bytes = readFileSync(fileURLToPath(new URL('./fixtures/sample-image.png', import.meta.url)))
   await page.route('**/mock-result/*.png', route => route.fulfill({ contentType: 'image/png', body: bytes }))
   await page.goto(`/?canvas=${canvasID}`)
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.getByRole('article', { name: '图片 A', exact: true }).click({ position: { x: 60, y: 70 } })
   return { canvas, requests, quotes, tasks, failSubmission: (at: number) => { failAt = at } }
 }

@@ -31,8 +31,8 @@ WSL 保持进程记录在 `.data/postgres-wsl-keeper.pid`。需要停止本地�
 
 1. 首页通过 `GET /api/canvases?limit=24&offset=0` 读取本人画布，按最近修改倒序排列。`POST /api/canvases` 接收 `{id,title?}`，同一用户复用 UUID 可幂等创建。名称最多 80 个字符，缺省为“未命名画布”。
 2. 打开 `?canvas=<UUID>`，[前端会话](../frontend/src/canvas/useCanvasSession.ts)先请求 `GET /api/persistence/config` 和 `GET /api/canvases/:id`，恢复快照、最新素材、最新任务及最近成功结果。较新的临时结果不会继承旧图的素材键。`?temporary=<UUID>` 是单独的内存画布，离开后内容不保留。
-3. 编辑停止 600 毫秒或手动保存后，前端串行发送待确认快照。当前后端声明 `canvasSaveTransport=websocket`，前端通过 `/api/canvases/:id/ws` 发送 `save` 消息，含请求 ID、CSRF 和 `{version,snapshot}`。旧后端未声明该能力时使用 `PUT /api/canvases/:id`，连接失败不会自动切换协议。保存载荷上限为 2 MiB。
-4. [WebSocket 处理器](../backend/internal/server/canvas_socket.go)检查请求来源，每次写入复核 Session、账号和 CSRF。[数据库保存逻辑](../backend/internal/persistence/auth.go)同时匹配所有者、当前版本和格式版本，成功后版本加一。前端收到匹配的 `saved` 回执后再发送后续修改，全部确认后显示“画布已保存”。
+3. 编辑停止 600 毫秒后，前端自动串行发送待确认快照。当前后端声明 `canvasSaveTransport=websocket`，前端通过 `/api/canvases/:id/ws` 发送 `save` 消息，含请求 ID、CSRF 和 `{version,snapshot}`。旧后端未声明该能力时使用 `PUT /api/canvases/:id`，连接失败不会自动切换协议。保存载荷上限为 2 MiB。
+4. [WebSocket 处理器](../backend/internal/server/canvas_socket.go)检查请求来源，每次写入复核 Session、账号和 CSRF。[数据库保存逻辑](../backend/internal/persistence/auth.go)同时匹配所有者、当前版本和格式版本，成功后版本加一。前端收到匹配的 `saved` 回执后再发送后续修改，正常保存时不显示提示，保存失败或版本冲突时单独提醒。
 
 断线后前端保留未确认内容，延迟 1 秒起重试，最长间隔 30 秒。如果回执丢失，只有数据库恰为原版本加一且快照完全相同时才确认成功。其他页面或 [MCP](mcp.md) 抢先写入不同内容会引发版本冲突，此时保留当前草稿，不要直接刷新。WebSocket 用于确认保存，不会推送其他客户端的编辑或生成结果。
 

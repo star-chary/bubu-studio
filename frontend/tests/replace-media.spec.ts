@@ -87,7 +87,7 @@ async function setup(page: Page, canvas: SavedCanvas, options: { hold?: boolean;
     return route.fulfill({ status: 400, json: { error: { message: '测试中未调用模型' } } })
   })
   await page.goto(`/?canvas=${canvasID}`)
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   return { canvas, release, errors, calls: () => calls, generated: () => generated }
 }
 
@@ -125,7 +125,7 @@ test('替换已引用的上传图片，保留标签和连线，生成请求及�
   await page.getByRole('button', { name: '生成图片', exact: true }).click()
   await expect.poll(() => db.generated()?.referenceKeys).toEqual(['new-image'])
   expect(db.generated()?.promptParts?.find((part) => part.type === 'reference')).toMatchObject({ nodeId: sourceID })
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.reload()
   await expect(article(page, '新图.png').getByRole('img')).toHaveAttribute('src', /new-image/)
   await article(page, '创作节点').click({ position: { x: 80, y: 80 } })
@@ -198,7 +198,7 @@ for (const item of [
     await expect(article(page, item.original)).not.toContainText('正在读取')
     await choose(page, item.original, { name: item.replacement, mimeType: item.mime, buffer: item.bytes })
     await expect(article(page, item.replacement)).toBeVisible()
-    await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+    await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
     await page.reload()
     await expect(article(page, item.replacement)).toBeVisible()
     expect(db.canvas.assets.find((asset) => asset.nodeId === sourceID)?.key).toBe(`new-${item.kind}`)

@@ -11,7 +11,7 @@ const sourceB = '22222222-2222-4222-8222-222222222222'
 const targetID = '44444444-4444-4444-8444-444444444444'
 const imageBytes = readFileSync(fileURLToPath(new URL('./fixtures/sample-image.png', import.meta.url)))
 const article = (page: Page, name: string) => page.getByRole('article', { name, exact: true })
-const saved = (page: Page) => expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+const saved = (page: Page) => expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
 const asset = (nodeId: string, source: 'uploads' | 'generated' = 'uploads'): StoredAsset => {
   const key = `${nodeId}.png`
   return { canvasId: canvasID, nodeId, key, url: `/api/assets/content?key=${encodeURIComponent(key)}`, kind: 'images', source, contentType: 'image/png', bytes: imageBytes.length }
@@ -78,7 +78,7 @@ test('两个复制选项分别清除或保留参考，提示词和参数独立�
   await expect(page.locator('.vue-flow__edge')).toHaveCount(2)
   await article(page, '目标图片').click({ button: 'right', position: { x: 80, y: 80 } })
   const menu = page.getByRole('menu', { name: '节点菜单' })
-  await expect(menu.getByRole('menuitem')).toHaveText(['复制', '复制副本', '删除 Delete'])
+  await expect(menu.getByRole('menuitem')).toHaveText(['复制', '复制副本', '创建分组', '删除 Delete'])
   await menu.getByRole('menuitem', { name: '复制', exact: true }).locator('.copy-help').hover()
   await expect(page.getByRole('tooltip').filter({ hasText: '仅复制节点本身' })).toBeVisible()
   await menu.getByRole('menuitem', { name: '复制副本', exact: true }).locator('.copy-help').hover()

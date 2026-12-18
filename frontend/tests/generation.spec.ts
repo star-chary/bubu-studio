@@ -53,7 +53,7 @@ async function setup(page: Page) {
     await submit(route, body, bodies.length)
   })
   await page.goto(`/?canvas=${canvasId}`)
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   return { bodies, succeededTask, setSubmit(fn: typeof submit) { submit = fn } }
 }
 

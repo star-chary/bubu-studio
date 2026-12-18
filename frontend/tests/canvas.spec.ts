@@ -30,6 +30,59 @@ test('直接进入临时画布，保持零节点、零连线且没有运行错�
   expect(errors).toEqual([])
 })
 
+test('选择工具下双指平移，惯性滑动保持比例，捏合以指针为中心缩放', async ({ page }) => {
+  await page.goto('/?temporary=33333333-3333-4333-8333-333333333333')
+  await expectInitialViewport(page)
+  const pane = page.locator('.vue-flow__pane')
+  const point = { clientX: 600, clientY: 360 }
+  await page.mouse.move(point.clientX, point.clientY)
+  await page.mouse.wheel(0, 32)
+  await expect.poll(() => readViewport(page)).toEqual({ x: 0, y: -32, zoom: 1 })
+  await page.mouse.wheel(-28, 0)
+  await expect.poll(() => readViewport(page)).toEqual({ x: 28, y: -32, zoom: 1 })
+  // Dispatch in the same tick to exercise momentum without depending on test-runner timing.
+  await pane.evaluate(el => {
+    for (const [deltaX, deltaY] of [[12, -8], [0, -120]]) {
+      el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX, deltaY }))
+    }
+  })
+  const before = { x: 16, y: 96, zoom: 1 }
+  await expect.poll(() => readViewport(page)).toEqual(before)
+  const pinch = (deltaY: number) => pane.dispatchEvent('wheel', { ...point, deltaY, ctrlKey: true, cancelable: true })
+  await pinch(-24)
+  const after = await readViewport(page)
+  expect(after.zoom).toBeGreaterThan(1)
+  expect((point.clientX - after.x) / after.zoom).toBeCloseTo(point.clientX - before.x, 2)
+  expect((point.clientY - after.y) / after.zoom).toBeCloseTo(point.clientY - before.y, 2)
+  await page.mouse.wheel(14, -22)
+  await expect.poll(async () => (await readViewport(page)).x).toBeCloseTo(after.x - 14, 2)
+  const moved = await readViewport(page)
+  expect(moved.zoom).toBe(after.zoom)
+  expect(moved.y).toBeCloseTo(after.y + 22, 2)
+  await pinch(24)
+  expect((await readViewport(page)).zoom).toBeCloseTo(1, 4)
+  await expect(page.getByRole('button', { name: '选择工具' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('选择工具下文本输入保留滚动，抓手工具保留原有滚轮缩放', async ({ page }) => {
+  await page.goto('/?temporary=33333333-3333-4333-8333-333333333333')
+  await expectInitialViewport(page)
+  await page.mouse.click(300, 200, { button: 'right' })
+  await page.getByRole('menuitem', { name: '添加节点' }).click()
+  await page.getByRole('menuitem', { name: '文本' }).click()
+  const input = page.locator('.text-node-input')
+  await input.fill('画布文本\n'.repeat(100))
+  await input.evaluate(el => { el.scrollTop = 0 })
+  await input.hover()
+  await page.mouse.wheel(0, 30)
+  await expect.poll(() => input.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await expectInitialViewport(page)
+  await page.getByRole('button', { name: '抓手工具' }).click()
+  await page.mouse.move(840, 340)
+  await page.mouse.wheel(0, -30)
+  await expect.poll(async () => (await readViewport(page)).zoom).toBeGreaterThan(1)
+})
+
 test('滚轮以鼠标为缩放中心，限制 25%–2000%，工具栏和重置同步', async ({ page }) => {
   await page.goto('/?temporary=33333333-3333-4333-8333-333333333333')
   await expectInitialViewport(page)
@@ -65,6 +118,7 @@ test('滚轮以鼠标为缩放中心，限制 25%–2000%，工具栏和重置�
 test('缩放后仍按屏幕距离平移，移出松手不粘连，刷新恢复初始状态', async ({ page }) => {
   await page.goto('/?temporary=33333333-3333-4333-8333-333333333333')
   await expectInitialViewport(page)
+  await page.getByRole('button', { name: '抓手工具' }).click()
   await page.getByRole('button', { name: '放大画布', exact: true }).click()
   const before = await readViewport(page)
   await page.mouse.move(420, 300)

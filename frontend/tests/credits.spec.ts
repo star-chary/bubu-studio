@@ -65,7 +65,7 @@ async function mockCreditsCanvas(page: Page, initialCredits: number) {
   }
   await page.goto(`/?canvas=${canvasId}`)
   await expect(page.getByRole('article', { name: '参考图片', exact: true })).toContainText('960 × 540')
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   return { calls: () => generationCalls, submitted, canvas }
 }
 

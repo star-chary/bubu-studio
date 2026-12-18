@@ -28,7 +28,7 @@ async function setupCanvas(page: Page, kind: 'image' | 'video', selection: Model
     return route.fulfill({ json: canvas })
   })
   await page.goto(`/?canvas=${canvasID}`)
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.getByRole('article', { name: '测试节点', exact: true }).click({ position: { x: 70, y: 80 } })
   return { selection: () => canvas.snapshot.nodes[0]!.data.modelSelection!, canvas, forbidden: () => forbidden }
 }
@@ -130,8 +130,7 @@ test('初次打开与过期缓存均不请求目录，所有固定型号都能�
       await page.keyboard.press('Escape')
     }
     // Finish this fixture's autosave before the next fixture reuses its canvas URL.
-    await page.getByRole('button', { name: '保存', exact: true }).click()
-    await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+    await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
     expect(db.forbidden()).toBe(0)
   }
 })
@@ -205,8 +204,7 @@ test('生成数量保持整数，固定数量只读，清晰度和音频字段�
   dialog = await parameters(page, 'image')
   await expect(dialog.getByRole('group', { name: '生成数量', exact: true })).toHaveText(/生成数量\s*1张/)
   await expect(dialog.getByRole('group', { name: '生成数量', exact: true }).getByRole('radio')).toHaveCount(0)
-  await page.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   const video = await setupCanvas(page, 'video')
   await choose(page, 'seedance-2.5')
   dialog = await parameters(page, 'video')
@@ -230,7 +228,7 @@ for (const [kind, modelId] of [['video', 'veo3.1-quality-official'], ['video', '
     await expect(page.getByRole('listbox').getByRole('status')).toContainText('历史模型')
     await page.keyboard.press('Escape')
     await page.getByRole('textbox', { name: /提示词$/ }).fill('保留原稿')
-    await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+    await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
     await page.reload()
     await page.getByRole('article', { name: '测试节点', exact: true }).click({ position: { x: 70, y: 80 } })
     await expect(page.getByRole('button', { name: '生成暂未接入' })).toBeDisabled()
@@ -251,7 +249,7 @@ test('已过滤历史型号保留原始选择和复杂参数，列表无法重�
   await expect(dialog).toContainText('原选择与参数继续保留')
   await page.keyboard.press('Escape')
   await page.getByRole('textbox', { name: '图片提示词', exact: true }).fill('编辑提示词以触发保存')
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   expect(db.selection()).toEqual(original)
   expect(db.forbidden()).toBe(0)
 })

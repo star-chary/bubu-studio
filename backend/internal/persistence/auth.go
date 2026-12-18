@@ -166,7 +166,7 @@ func (s *Store) SaveOwnedCanvas(ctx context.Context, id, userID string, version 
 		return 0, err
 	}
 	var next int64
-	// Older clients omit new snapshot fields. Once a canvas contains text nodes,
+	// Older clients omit new snapshot fields. Once a canvas contains text nodes or groups,
 	// reject a format downgrade atomically even if that client loaded the latest version.
 	err := s.Pool.QueryRow(ctx, `UPDATE canvases SET snapshot=$4,version=version+1,updated_at=now() WHERE id=$1 AND owner_user_id=$2 AND version=$3 AND COALESCE((snapshot->>'formatVersion')::int,0) <= $5 RETURNING version`, id, userID, version, snapshot, snapshot.FormatVersion).Scan(&next)
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -56,7 +56,7 @@ async function setup(page: Page, kind: Kind, read: (route: Route, number: number
   })
   // 素材响应故意悬挂，页面本身不能等待全部图片 / 视频完成后才返回。
   await page.goto(`/?canvas=${canvasID}`, { waitUntil: 'domcontentloaded' })
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   return { asset, task, canvas, reads, writes, errors, node: page.getByRole('article', { name: fixture.name, exact: true }) }
 }
 

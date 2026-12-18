@@ -11,6 +11,7 @@
 | 首页、登录与私有画布 | `App.vue`、`views/HomeShell.vue`、`auth/session.ts` → `server/auth.go` | [首页](docs/canvas-library.md) · [鉴权](docs/authentication.md) · [搜索可见性](docs/search-visibility.md) |
 | 保存、断线、版本冲突 | `canvas/useCanvasSession.ts` → `api/canvasSaveSocket.ts` → `server/canvas_socket.go` → `persistence/auth.go` | [保存与恢复](docs/persistence.md) |
 | 操作节点 | `views/CanvasPage.vue`、`canvas/useMediaNodes.ts`、`canvas/useNodeAlignment.ts` | [复制](docs/node-copy.md) · [删除](docs/node-deletion.md) · [对齐](docs/node-alignment.md) · [文本节点](docs/text-node.md) |
+| 框选、分组、整理与缩览 | `canvas/useCanvasGroups.ts`、`canvas/groupLayout.ts`、`components/CanvasMinimap.vue` | [画布分组和缩览](docs/canvas-groups.md) |
 | 上传、播放、下载 | `api/assets.ts`、`components/MediaNode.vue` → `server/assets.go`、`storage/` | [OSS](docs/object-storage.md) · [预览](docs/media-preview.md) · [替换](docs/media-replacement.md) · [工具栏](docs/node-media-tools.md) |
 | 引用与连线 | `components/PromptEditor.vue`、`canvas/useNodeReferences.ts` → `persistence/prompt.go` | [素材要求](docs/media-references.md) · [编辑标签](docs/prompt-mentions.md) · [生成快照](docs/reference-generation.md) |
 | 优化提示词 | `canvas/usePromptOptimization.ts` → `server/prompt_optimization.go` → `apimart/prompt_optimization.go` | [保留引用与撤销](docs/prompt-mentions.md#优化提示词) · [长度与校验](docs/prompt-limits.md) |

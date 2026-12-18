@@ -1,7 +1,7 @@
 import { auth } from '../auth/session'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
-import { getTask, PersistenceError, persistenceRequest, writeJSON, type CanvasSnapshot, type GenerationTask, type SavedCanvas } from '../api/persistence'
+import { getTask, PersistenceError, persistenceRequest, writeJSON, type CanvasGroup, type CanvasSnapshot, type GenerationTask, type SavedCanvas } from '../api/persistence'
 import type { MediaNodeData } from './media'
 import { refreshCredits } from '../api/credits'
 import { CanvasSaveSocket, SaveConnectionError } from '../api/canvasSaveSocket'
@@ -12,6 +12,16 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export function useCanvasSession(flowId: string, requestedId: string, temporary: boolean, applyTask: (task: GenerationTask, force?: boolean) => void) {
   const { nodes, viewport, setNodes, setViewport } = useVueFlow(flowId)
   const canvasId = ref(requestedId)
+  const groups = ref<CanvasGroup[]>([])
+  const membership = ref<Record<string, string>>({})
+  watch(() => nodes.value.map(n => n.id), ids => {
+    const live = new Set(ids)
+    for (const id of Object.keys(membership.value)) if (!live.has(id)) delete membership.value[id]
+  })
+  const usedGroups = computed(() => new Set(nodes.value.map(node => membership.value[node.id])))
+  watch(usedGroups, used => {
+    groups.value = groups.value.filter(group => used.has(group.id))
+  })
   const title = ref(temporary ? '临时画布' : '画布')
   const enabled = ref(false)
   const ready = ref(false)
@@ -39,9 +49,13 @@ export function useCanvasSession(flowId: string, requestedId: string, temporary:
   const taskCreditStates = new Map<string, GenerationTask['creditStatus']>()
 
   function snapshot(): CanvasSnapshot {
+    // A manual save may run before Vue flushes the empty-group cleanup watcher.
+    const liveGroups = groups.value.filter(group => usedGroups.value.has(group.id))
+    const version = Math.max(formatVersion.value, liveGroups.length ? 2 : nodes.value.some(node => node.data.kind === 'text') ? 1 : 0)
     return {
-      ...(nodes.value.some((node) => node.data.kind === 'text') || formatVersion.value ? { formatVersion: 1 } : {}),
-      nodes: nodes.value.map(({ id, position, data }) => ({ id, position: { x: position.x, y: position.y }, data: data.kind === 'text' ? {
+      formatVersion: version || undefined,
+      groups: liveGroups.length ? liveGroups : undefined,
+      nodes: nodes.value.map(({ id, position, data }) => ({ id, groupId: membership.value[id], position: { x: position.x, y: position.y }, data: data.kind === 'text' ? {
         kind: 'text' as const, name: data.name, text: data.text ?? '',
       } : {
         kind: data.kind, name: data.name, prompt: data.prompt ?? '', imageModel: data.imageModel, imageOptions: data.imageOptions,
@@ -52,7 +66,14 @@ export function useCanvasSession(flowId: string, requestedId: string, temporary:
     }
   }
   const serial = computed(() => JSON.stringify(snapshot()))
-  const saveLabel = computed(() => !ready.value ? '正在恢复画布…' : !enabled.value ? '临时画布' : conflict.value ? '保存冲突' : saveError.value ? '保存失败' : saving.value ? '正在保存…' : dirty.value ? '尚未保存' : '画布已保存')
+  const saveState = computed(() => {
+    if (!ready.value) return 'loading'
+    if (!enabled.value) return 'temporary'
+    if (conflict.value) return 'conflict'
+    if (saveError.value) return 'error'
+    if (saving.value) return 'saving'
+    return dirty.value ? 'dirty' : 'saved'
+  })
 
   async function flush() {
     if (auth.status !== 'authenticated') throw new Error('请重新登录后保存画布。')
@@ -162,7 +183,9 @@ export function useCanvasSession(flowId: string, requestedId: string, temporary:
       version = canvas.version
       if (config.canvasSaveTransport === 'websocket') socket = new CanvasSaveSocket(canvasId.value)
       formatVersion.value = canvas.snapshot.formatVersion ?? 0
-      setNodes(canvas.snapshot.nodes.map((node) => {
+      groups.value = canvas.snapshot.groups ?? []
+      membership.value = Object.fromEntries(canvas.snapshot.nodes.flatMap(n => n.groupId ? [[n.id, n.groupId]] : []))
+      setNodes(canvas.snapshot.nodes.map(({ groupId: _groupId, ...node }) => {
         if (node.data.kind === 'text') return { ...node, type: 'text', data: { ...node.data, text: node.data.text ?? '' }, connectable: false, ariaLabel: node.data.name }
         const asset = canvas.assets.find((a) => a.nodeId === node.id)
         const result = canvas.results.find((t) => t.input.nodeId === node.id)?.result
@@ -205,5 +228,5 @@ export function useCanvasSession(flowId: string, requestedId: string, temporary:
     window.removeEventListener('beforeunload', beforeUnload)
     document.removeEventListener('visibilitychange', flushOnHide)
   })
-  return { canvasId, title, enabled, ready, loadError, saveError, trackingError, saveLabel, saving, dirty, conflict, historyOpen, history, hasMore, historyLoading, initialize, flush, track, loadHistory }
+  return { canvasId, groups, membership, title, enabled, ready, loadError, saveError, trackingError, saveState, historyOpen, history, hasMore, historyLoading, initialize, flush, track, loadHistory }
 }

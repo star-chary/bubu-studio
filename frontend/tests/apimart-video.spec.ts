@@ -57,7 +57,7 @@ async function setup(page: Page, reference?: 'image' | 'audio' | 'video' | 'mixe
     canvas.tasks = [task]; canvas.results = [task]
   })
   await page.goto(`/?canvas=${canvasID}`)
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.getByRole('article', { name: '中转站视频', exact: true }).click({ position: { x: 60, y: 70 } })
   return { canvas, submissions, quoteInputs, quotes: () => quotes }
 }
@@ -84,8 +84,7 @@ test('APIMart 文生视频按固定报价提交，结果回填并在刷新后恢
   await page.mouse.click(700, 100)
   await target.getByRole('button', { name: '播放视频', exact: true }).click()
   await expect.poll(() => target.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0)
-  await page.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.reload()
   await expect(target.locator('video')).toHaveJSProperty('readyState', 4)
   await target.click({ position: { x: 60, y: 70 } })
@@ -338,8 +337,7 @@ test('图生不会自动挑选已有参考图，明确选择后保存首帧角�
   await expect(firstFrame).toHaveAttribute('aria-pressed', 'false')
   await firstFrame.click()
   await expect(generate(page)).toBeEnabled()
-  await page.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   expect(state.canvas.snapshot.nodes[0]!.data.firstFrameId).toBe(sourceID)
   await page.reload()
   await page.getByRole('article', { name: '中转站视频', exact: true }).click({ position: { x: 60, y: 70 } })

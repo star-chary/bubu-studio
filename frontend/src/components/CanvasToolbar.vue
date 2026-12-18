@@ -29,7 +29,7 @@ defineEmits<{ zoomIn: []; zoomOut: []; reset: [] }>()
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M10 4v12" /></svg>
     </button>
     <span class="toolbar-divider" aria-hidden="true"></span>
-    <button type="button" class="reset-button" title="恢复初始位置和 100% 缩放" @click="$emit('reset')">
+    <button type="button" class="reset-button" aria-label="重置视图" title="恢复初始位置和 100% 缩放" @click="$emit('reset')">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7a6 6 0 1 1-1 6M5 3v4h4" /></svg>
       <span>重置视图</span>
     </button>

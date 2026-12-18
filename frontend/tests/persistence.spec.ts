@@ -89,7 +89,7 @@ async function databaseMock(page: Page, initial?: SavedCanvas) {
   }
 }
 async function addImage(page: Page) {
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.mouse.click(220, 150, { button: 'right' })
   await page.getByRole('menuitem', { name: '添加节点', exact: true }).click()
   await page.getByRole('menuitem', { name: '图片', exact: true }).click()
@@ -99,7 +99,7 @@ async function addImage(page: Page) {
   await selectArkModel(page, 'image', 'Doubao-Seedream-5.0-lite')
   return node
 }
-async function saved(page: Page) { await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存') }
+async function saved(page: Page) { await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved') }
 
 test('结果不明确的任务刷新后提示再次生成的费用风险，不自动重复提交', async ({ page }) => {
   const db = await databaseMock(page)
@@ -150,7 +150,6 @@ test('保存并刷新恢复草稿、模型、节点位置与视口，地址保�
   await page.getByRole('option', { name: 'Doubao-Seedream-5.0-pro', exact: true }).click()
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: '放大画布', exact: true }).click()
-  await page.getByRole('button', { name: '保存', exact: true }).click()
   await saved(page)
   const before = JSON.parse(JSON.stringify(db.canvas.snapshot))
   await page.reload()
@@ -173,7 +172,6 @@ test('刷新后继续查询运行任务，结果回填原节点且保留提交�
   await expect.poll(() => db.calls).toBe(1)
   await expect(page.getByRole('button', { name: '生成中…' })).toBeDisabled()
   await page.getByRole('textbox').fill('提交后继续编辑的草稿')
-  await page.getByRole('button', { name: '保存', exact: true }).click()
   await saved(page)
   await page.reload()
   await saved(page)
@@ -223,23 +221,23 @@ test('保存期间新编辑按顺序落库，数据库故障可重试，版本�
   let release!: () => void
   db.delaySave(new Promise<void>((resolve) => { release = resolve }))
   await page.getByRole('textbox').fill('第一次编辑')
-  await expect(page.getByLabel('画布保存状态')).toHaveText('正在保存…')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saving')
   await page.getByRole('textbox').fill('保存期间的第二次编辑')
   db.delaySave(); release()
   await saved(page)
   expect(db.canvas.snapshot.nodes[0]?.data.prompt).toBe('保存期间的第二次编辑')
   db.failSave(true)
   await page.getByRole('textbox').fill('断连时的草稿')
-  await expect(page.getByLabel('画布保存状态')).toHaveText('保存失败')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'error')
   await expect(page.getByRole('textbox')).toHaveText('断连时的草稿')
   db.failSave(false)
-  await page.getByRole('button', { name: '保存', exact: true }).click()
+  await page.getByRole('button', { name: '放大画布', exact: true }).click()
   await saved(page)
   db.conflict()
   await page.getByRole('article').click({ position: { x: 60, y: 70 } })
   await page.getByRole('textbox').fill('冲突的草稿')
-  await expect(page.getByLabel('画布保存状态')).toHaveText('保存冲突')
-  await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'conflict')
+  await expect(page.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
   expect(db.canvas.snapshot.nodes[0]?.data.prompt).toBe('断连时的草稿')
 })
 
@@ -251,7 +249,7 @@ test('回执丢失后重连确认旧快照，再保存后续编辑', async ({ pa
   const version = db.canvas.version
   db.dropNextReceipt()
   await page.getByRole('textbox').fill('回执丢失')
-  await expect(page.getByLabel('画布保存状态')).toHaveText('保存失败')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'error')
   await page.getByRole('textbox').fill('重连期间的新编辑')
   await saved(page)
   expect(db.canvas.version).toBe(version + 2)

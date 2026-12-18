@@ -7,6 +7,12 @@ import { auth } from '../auth/session'
 import AccountControl from '../components/AccountControl.vue'
 import CanvasAssistant from '../components/CanvasAssistant.vue'
 import CanvasToolbar from '../components/CanvasToolbar.vue'
+import CanvasTools from '../components/CanvasTools.vue'
+import CanvasGroupLayer from '../components/CanvasGroupLayer.vue'
+import CanvasGroupActions from '../components/CanvasGroupActions.vue'
+import { arrange } from '../canvas/groupLayout'
+import { useCanvasGroups } from '../canvas/useCanvasGroups'
+import { useCanvasTrackpad } from '../canvas/useCanvasTrackpad'
 import MediaNode from '../components/MediaNode.vue'
 import TextNode from '../components/TextNode.vue'
 import NodeMediaToolbar from '../components/NodeMediaToolbar.vue'
@@ -32,7 +38,7 @@ const props = defineProps<{ canvasId: string; temporary: boolean }>()
 const flowId = `canvas-${props.canvasId}`
 const { viewport, zoomIn, zoomOut, setViewport, setCenter, screenToFlowCoordinate, flowToScreenCoordinate, getSelectedNodes, addSelectedNodes, removeSelectedNodes } = useVueFlow(flowId)
 const { nodes, session, importNotice, copiedNode, copyNode, pasteNode, createEmptyNode, deleteNodes, importFiles, replaceMedia, mediaReady, failMedia, retryPreview, updateText, updatePrompt, updateImageModel, updateImageOptions, updateVideoModel, updateVideoMode, updateFirstFrame, updateVideoOptions, updateModelSelection, updateModelParameter, effectivePromptFor, generationInputFor, generateNode, retryVideoStorage, saveUploadedNode, referenceErrorFor, hasLocalMedia, isSubmitting } = useMediaNodes(flowId, props.canvasId, props.temporary)
-const { title, ready, enabled: persistenceEnabled, loadError, saveError, trackingError, saveLabel, saving, conflict, historyOpen, history, hasMore, historyLoading } = session
+const { title, ready, enabled: persistenceEnabled, loadError, saveError, trackingError, saveState, historyOpen, history, hasMore, historyLoading } = session
 const assistantOpen = shallowRef(false)
 
 function setAssistantOpen(open: boolean) {
@@ -75,7 +81,7 @@ async function returnHome(discardLocal = false) {
     if (ready.value) await session.flush()
     navigationApproved = true
     location.assign('/')
-  } catch { leaveError.value = '画布尚未保存，已留在当前页面。请恢复连接并保存后再返回首页。'; leaving.value = false }
+  } catch { leaveError.value = '画布尚未保存，已留在当前页面。请在连接恢复后再试。'; leaving.value = false }
 }
 async function prepareLogout() {
   if (isSubmitting()) throw new Error('正在提交生成任务，请稍后退出。')
@@ -193,6 +199,32 @@ const promptAnchor = computed(() => nodeAnchor(activePromptNode.value))
 const mediaAnchor = computed(() => nodeAnchor(activeMediaNode.value))
 const canvasElement = ref<HTMLElement | null>(null)
 const contextMenu = ref<{ position: XYPosition; nodeId?: string } | null>(null)
+const { membership, groups } = session
+const canEdit = computed(() => ready.value && !isSelecting.value && auth.status === 'authenticated')
+const grouping = useCanvasGroups(flowId, groups, membership, canEdit, () => {
+  closeNodeTools()
+  contextMenu.value = null
+})
+const { active, activeId, targetId, editing, selection, selectionBox, frames, hand, tool, marquee } = grouping
+const onTrackpadWheel = useCanvasTrackpad(flowId, hand)
+const grouped = computed(() => selection.value.some(n => membership.value[n.id]))
+const touchDevice = matchMedia('(pointer: coarse)').matches
+const selectionStyle = computed(() => {
+  const box = selectionBox.value
+  if (!box) return
+  const { x, y, zoom } = viewport.value
+  return { left: x + box.x * zoom + 'px', top: y + box.y * zoom + 'px', width: box.width * zoom + 'px', height: box.height * zoom + 'px' }
+})
+function changeTool(mode: 'select' | 'hand') {
+  tool.value = mode
+  canvasElement.value?.focus({ preventScroll: true })
+}
+function deleteSelection() {
+  const ids = selection.value.map(n => n.id)
+  if ((active.value || ids.length > 1) && !window.confirm(`确定删除${active.value ? '分组「' + active.value.group.name + '」及其' : '选中的'} ${ids.length} 个节点？其他节点对这些内容的引用可能失效。`)) return
+  activeId.value = ''
+  deleteCanvasNodes(ids)
+}
 const fileInput = ref<HTMLInputElement | null>(null)
 const replacementInput = ref<HTMLInputElement | null>(null)
 let pendingUploadPosition: XYPosition | null = null
@@ -208,6 +240,11 @@ function openPrompt({ event, node }: NodeMouseEvent) {
     selectReference(node.id)
     return
   }
+  if (('shiftKey' in event && event.shiftKey) || (touchDevice && !hand.value)) {
+    closeNodeTools()
+    return
+  }
+  if (getSelectedNodes.value.length > 1) addSelectedNodes([node])
   if (node.type === 'text') { closeNodeTools(); return }
   if (node.type !== 'media') return
   canvasElement.value?.focus({ preventScroll: true })
@@ -222,7 +259,8 @@ function closePrompt() {
 }
 
 function startNodeDrag(event: NodeDragEvent) {
-  closePrompt()
+  if (event.nodes.length > 1) closeNodeTools()
+  else closePrompt()
   startAlignment(event)
 }
 
@@ -276,10 +314,9 @@ function deleteSelectedNodes(event: KeyboardEvent) {
   const target = event.target
   if (target instanceof Element && (target.closest('input, textarea, select, [contenteditable], [role="textbox"], [role="dialog"]')
     || (target.closest('button, a') && !target.closest('.canvas-context-menu')))) return
-  const ids = getSelectedNodes.value.filter((node) => node.type === 'media' || node.type === 'text').map((node) => node.id)
-  if (!ids.length || !ready.value || auth.status !== 'authenticated') return
+  if (!selection.value.length || !canEdit.value) return
   event.preventDefault()
-  deleteCanvasNodes(ids)
+  deleteSelection()
 }
 
 onMounted(() => document.addEventListener('keydown', deleteSelectedNodes))
@@ -344,6 +381,7 @@ function replacementSelected(event: Event) {
 
 function showCanvasMenu(position: XYPosition) {
   if (isSelecting.value || !ready.value) return
+  activeId.value = ''
   activePromptId.value = null
   activeMediaId.value = null
   removeSelectedNodes(getSelectedNodes.value)
@@ -360,7 +398,8 @@ function showNodeMenu(nodeId: string, position: XYPosition) {
   if (isSelecting.value || !ready.value || auth.status !== 'authenticated' || (node?.type !== 'media' && node?.type !== 'text')) return
   activePromptId.value = null
   activeMediaId.value = null
-  addSelectedNodes([node])
+  activeId.value = ''
+  if (!node.selected) addSelectedNodes([node])
   contextMenu.value = { nodeId, position }
 }
 
@@ -414,37 +453,46 @@ function resetViewport() {
 </script>
 
 <template>
-  <main ref="canvasElement" class="canvas-page" :class="{ 'is-assistant-open': assistantOpen }" :style="{ '--canvas-inverse-zoom': 1 / viewport.zoom }" tabindex="-1" aria-label="Bubu 画布" aria-describedby="canvas-instructions" @pointerdown.capture="startCanvasLongPress" @pointermove.capture="moveCanvasLongPress" @pointerup.capture="endCanvasLongPress" @pointercancel.capture="endCanvasLongPress">
-    <!-- 布尔值允许触摸手势；按键数组会过滤没有鼠标按键编号的触摸事件。 -->
+  <main ref="canvasElement" class="canvas-page" :data-save-state="saveState" :class="{ 'is-assistant-open': assistantOpen, 'select-mode': !hand }" :style="{ '--canvas-inverse-zoom': 1 / viewport.zoom }" tabindex="-1" aria-label="Bubu 画布" aria-describedby="canvas-instructions"
+    @pointerdown.capture="startCanvasLongPress($event); grouping.pointerDown($event)"
+    @pointermove.capture="moveCanvasLongPress($event); grouping.pointerMove($event)"
+    @pointerup.capture="endCanvasLongPress($event); grouping.pointerUp($event)"
+    @pointercancel.capture="endCanvasLongPress($event); grouping.cancel()" @click.capture="grouping.captureClick">
     <VueFlow
       :id="flowId"
       class="canvas-flow"
       :edges="referenceEdges"
       :nodes-connectable="false"
-      :nodes-draggable="!isSelecting"
+      :nodes-draggable="canEdit && (!hand || touchDevice)"
       :node-drag-threshold="0"
       :default-viewport="INITIAL_VIEWPORT"
       :min-zoom="MIN_ZOOM"
       :max-zoom="MAX_ZOOM"
-      :pan-on-drag="true"
+      :pan-on-drag="hand ? true : [1]"
+      :pan-activation-key-code="null"
       :pan-on-scroll="false"
       :zoom-on-scroll="true"
       :zoom-on-pinch="true"
       :zoom-on-double-click="false"
       :selection-key-code="null"
-      :multi-selection-key-code="null"
+      :multi-selection-key-code="isSelecting ? null : 'Shift'"
       :delete-key-code="null"
       :prevent-scrolling="true"
       :disable-keyboard-a11y="true"
+      @wheel.capture="onTrackpadWheel"
       @pane-context-menu="openContextMenu"
       @node-context-menu="openNodeContextMenu"
       @node-click="openPrompt"
       @node-drag-start="startNodeDrag"
-      @node-drag="alignNode"
-      @node-drag-stop="stopAlignment"
+      @node-drag="alignNode($event); grouping.dragOver($event)"
+      @node-drag-stop="stopAlignment(); grouping.drop($event)"
       @pane-click="closeNodeTools"
     >
       <Background :gap="24" :size="1" pattern-color="#393c43" />
+      <template #zoom-pane>
+        <CanvasGroupLayer :frames="frames" :active="activeId" :editing="editing" :target="targetId" :hand="hand" :zoom="viewport.zoom"
+          @down="grouping.groupDown" @select="grouping.activate" @edit="editing = $event" @rename="grouping.rename" />
+      </template>
       <template #node-media="{ id, data, selected }">
         <MediaNode :key="`${data.url ?? ''}:${data.previewAttempt ?? 0}`" :data="data" :selected="activePromptId ? activePromptId === id : selected" :previewing="previewNodeId === id" :reference-state="candidateState(id)" :has-references="!!data.referenceIds?.length || !!data.textReferenceIds?.length" :is-reference-source="referenceSources.has(id)" :can-replace="auth.status === 'authenticated' && !isSelecting && data.origin === 'upload' && !!(data.url || data.asset)" :replace-disabled="!!data.replacing || !!data.replacementUncertain || data.storage?.status === 'saving' || !!data.copySourceKey" @loaded="mediaReady(id, $event)" @failed="failMedia(id)" @retry-save="saveUploadedNode(id)" @retry-preview="retryPreview(id)" @replace="chooseReplacement(id)" />
       </template>
@@ -452,6 +500,11 @@ function resetViewport() {
         <TextNode :data="data" :selected="selected" :disabled="auth.status !== 'authenticated'" :reference-state="candidateState(id)" :is-reference-source="referenceSources.has(id)" @activate="closeNodeTools" @update:text="updateText(id, $event)" />
       </template>
     </VueFlow>
+    <div v-if="marquee" class="marquee" :style="{ left: marquee.x + 'px', top: marquee.y + 'px', width: marquee.width + 'px', height: marquee.height + 'px' }"></div>
+    <div v-if="selectionBox && !active && !marquee" class="multi-border" :style="selectionStyle"></div>
+    <CanvasGroupActions v-if="selectionBox && canEdit && !marquee && !editing && !contextMenu" :flow-id="flowId" :box="selectionBox"
+      :count="selection.length" :group="active?.group" :groups="groups" :grouped="grouped" @create="grouping.create" @assign="grouping.assign"
+      @edit="editing = activeId" @color="active && (active.group.color = $event)" @layout="arrange(selection, $event)" @remove="deleteSelection" />
     <NodeAlignmentGuides :guides="alignmentGuides" :viewport="viewport" />
 
     <!-- 固定界面与可变换画布分层，工具栏不会跟随视口缩放或触发拖动。 -->
@@ -463,11 +516,7 @@ function resetViewport() {
       </button>
       <span class="header-divider" aria-hidden="true"></span>
       <h1 :title="title">{{ title }}</h1>
-      <div class="save-controls" @pointerdown.stop>
-        <span class="save-status" :class="{ 'is-saved': saveLabel === '画布已保存' }" role="status" aria-label="画布保存状态">{{ saveLabel }}</span>
-        <button v-if="persistenceEnabled" type="button" :disabled="!ready || saving || conflict" @click="session.flush().catch(() => {})">保存</button>
-        <button v-if="persistenceEnabled" type="button" :aria-expanded="historyOpen" @click="toggleTaskHistory">任务记录</button>
-      </div>
+      <button v-if="persistenceEnabled" class="history-button" type="button" :aria-expanded="historyOpen" @pointerdown.stop @click="toggleTaskHistory">任务记录</button>
       <AccountControl :before-logout="prepareLogout" />
     </header>
     <div v-if="!ready" class="restore-overlay" role="status">
@@ -488,8 +537,8 @@ function resetViewport() {
         <path d="M22 10H10v12m32-12h12v12M10 42v12h12m32-12v12H42" />
         <path class="frame-cross" d="M26 32h12m-6-6v12" />
       </svg>
-      <p class="empty-title">拖动画布，换个视角</p>
-      <p class="empty-description">从这里，自由探索你的创作空间</p>
+      <p class="empty-title">添加第一个节点</p>
+      <p class="empty-description">右键或长按空白处，上传素材或添加节点</p>
     </div>
 
     <p class="gesture-hint" id="canvas-instructions">
@@ -497,8 +546,8 @@ function resetViewport() {
         <rect x="5" y="2" width="10" height="16" rx="5" />
         <path d="M10 5v4" />
       </svg>
-      <span class="mouse-gesture-hint">按住空白处拖动<span class="hint-separator">·</span>滚轮缩放</span>
-      <span class="touch-gesture-hint">单指拖动<span class="hint-separator">·</span>双指缩放<span class="hint-separator">·</span>长按空白处或节点打开菜单</span>
+      <span class="mouse-gesture-hint">{{ hand ? '拖动画布' : '拖动框选 · 按住空格平移' }}<span class="hint-separator">·</span>滚轮缩放</span>
+      <span class="touch-gesture-hint">{{ hand ? '单指拖动 · 双指缩放' : '拖动框选' }}<span class="hint-separator">·</span>长按空白处或节点打开菜单</span>
     </p>
 
     <CanvasToolbar
@@ -507,6 +556,7 @@ function resetViewport() {
       @zoom-out="zoomOut()"
       @reset="resetViewport"
     />
+    <CanvasTools v-if="ready" :flow-id="flowId" :hand="hand" :locked="isSelecting" @change="changeTool" />
     <ReferenceSelectionBar
       v-if="referenceTarget"
       :allowed-kinds="referenceKinds"
@@ -590,12 +640,14 @@ function resetViewport() {
       :position="contextMenu.position"
       :target="contextMenu.nodeId ? 'node' : 'canvas'"
       :can-paste="!!copiedNode"
+      :groups="groups" :grouped="grouped" :multiple="selection.length > 1"
+      @create-group="grouping.create" @assign="grouping.assign"
       @close="contextMenu = null"
       @upload="chooseFiles"
       @add-node="addNode"
       @copy-node="copyContextNode"
       @paste="pasteContextNode"
-      @delete-node="contextMenu?.nodeId && deleteCanvasNodes([contextMenu.nodeId])"
+      @delete-node="deleteSelection"
     />
     <input ref="fileInput" class="local-file-input" type="file" accept="image/*,video/*,audio/mpeg,audio/wav,.mp3,.wav" multiple aria-label="选择本地图片、视频或音频" @change="filesSelected" @cancel="pendingUploadPosition = null" />
     <input ref="replacementInput" class="local-file-input" type="file" aria-label="选择替换素材" @change="replacementSelected" @cancel="pendingReplacementId = null" />
@@ -609,10 +661,38 @@ function resetViewport() {
 
 <style scoped>
 .canvas-page {
+  --group-gray: #c1c6bc;
+  --group-blue: #8abbff;
+  --group-indigo: #8892fa;
+  --group-yellow: #f4db79;
+  --group-pink: #f3a1cf;
+  --group-green: #a9dc90;
+  --group-purple: #c4a4fa;
+  --group-red: #fc9797;
+  --group-teal: #7fdacc;
+  --group-orange: #fabb84;
   --canvas-assistant-width: clamp(336px, 32vw, 436px);
   --canvas-assistant-right: max(18px, env(safe-area-inset-right, 0px));
 }
 .canvas-flow { isolation: isolate; }
+.select-mode :deep(.vue-flow__pane) { cursor: default; }
+.marquee, .multi-border { position: absolute; border: 1px solid var(--color-accent); pointer-events: none; }
+.marquee { background: color-mix(in srgb, var(--color-accent) 12%, transparent); }
+.multi-border { border-style: dashed; border-radius: 8px; }
+.gesture-hint { left: 192px; bottom: max(38px, calc(env(safe-area-inset-bottom) + 14px)); }
+@media (max-width: 850px) { .gesture-hint { display: none; } }
+@media (pointer: coarse) and (max-width: 850px) {
+  .canvas-page:has(.empty-guide):not(:has(.canvas-minimap)) .gesture-hint { display: flex; left: 50%; transform: translateX(-50%); bottom: 88px; font-size: 10px; }
+}
+@media (max-width: 700px) {
+  .canvas-toolbar { right: 10px; transform: none; }
+  .canvas-toolbar :deep(.reset-button span) { display: none; }
+}
+@media (max-width: 365px) {
+  .canvas-toolbar :deep(.zoom-value) { width: 40px; }
+  .canvas-toolbar :deep(.toolbar-divider) { display: none; }
+  .canvas-toolbar :deep(button) { width: 30px; }
+}
 @media (min-width: 761px) {
   .canvas-page.is-assistant-open {
     --canvas-assistant-reserved: calc(var(--canvas-assistant-width) + var(--canvas-assistant-right) + 12px);
@@ -636,12 +716,10 @@ function resetViewport() {
 .leave-dialog > div { display: flex; justify-content: flex-end; gap: 12px; margin-top: 22px; }
 .leave-dialog button { padding: 9px 12px; border-radius: 6px; border: 1px solid #535b69; color: #eeeef0; background: #323740; cursor: pointer; }
 .restore-overlay button + button { margin-top: 12px; }
-.save-controls { position: absolute; z-index: 20; top: 24px; right: 24px; display: flex; align-items: center; gap: 12px; color: #aeb6c5; font-size: 12px; }
-.save-controls button,.restore-overlay button { background: #30343c; border: 1px solid #525762; color: #e0e4eb; border-radius: 7px; padding: 7px 12px; cursor: pointer; }
-.save-controls button:disabled { opacity: .5; cursor: default; }
+.restore-overlay button { background: #30343c; border: 1px solid #525762; color: #e0e4eb; border-radius: 7px; padding: 7px 12px; cursor: pointer; }
 .restore-overlay { position: absolute; inset: 0; z-index: 50; display: flex; flex-direction: column; justify-content: center; align-items: center; background: #17191feb; color: #dadfe9; padding: 24px; text-align: center; }
 .persistence-notice { position: absolute; z-index: 25; top: 64px; right: 24px; max-width: min(550px, calc(100% - 48px)); padding: 10px 14px; border-radius: 8px; background: #3b2e25; color: #e9cbb6; font-size: 12px; }
-@media (max-width: 700px) { .canvas-header { right: 18px; } .save-controls { top: 18px; right: 16px; gap: 8px; } .persistence-notice { top: 112px; } }
+@media (max-width: 520px) { .persistence-notice { top: 100px; } }
 .local-file-input { display: none; }
 .import-notice { position: absolute; z-index: 30; top: 82px; left: 50%; transform: translateX(-50%); display: flex; align-items: flex-start; gap: 16px; width: max-content; max-width: min(560px, calc(100% - 32px)); padding: 12px 16px; border: 1px solid #65513e; border-radius: 10px; background: #302b26; color: #e9d3b5; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .import-notice button { flex: none; border: 0; padding: 0 3px; background: transparent; color: inherit; cursor: pointer; font-size: 20px; line-height: 1; }

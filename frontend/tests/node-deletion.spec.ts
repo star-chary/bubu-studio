@@ -12,7 +12,7 @@ const imageBytes = readFileSync(fileURLToPath(new URL('./fixtures/sample-image.p
 const model = 'doubao-seedream-5-0-260128'
 const article = (page: Page, name: string) => page.getByRole('article', { name, exact: true })
 const menu = (page: Page) => page.getByRole('menu', { name: '节点菜单', exact: true })
-const saved = (page: Page) => expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+const saved = (page: Page) => expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
 const emptyNode = (id: string, kind: 'image' | 'video', x: number): CanvasSnapshot['nodes'][number] => ({
   id, position: { x, y: 150 }, data: { kind, name: kind === 'image' ? '图片节点' : '视频节点' },
 })
@@ -76,7 +76,7 @@ test('右键删除只作用于当前节点，复用画布菜单样式并支持�
     return { width: style.width, background: style.backgroundColor, borderRadius: style.borderRadius }
   })
   await rightClick(page, '图片节点')
-  await expect(menu(page).getByRole('menuitem')).toHaveText(['复制', '复制副本', '删除 Delete'])
+  await expect(menu(page).getByRole('menuitem')).toHaveText(['复制', '复制副本', '创建分组', '删除 Delete'])
   await expect(menu(page).getByRole('menuitem', { name: '删除', exact: true })).toHaveAttribute('aria-keyshortcuts', 'Delete')
   expect(await menu(page).evaluate((element) => {
     const style = getComputedStyle(element)
@@ -261,11 +261,11 @@ test('删除最后节点遇到保存失败时显示失败，重试保存空画�
   const db = await setup(page, { nodes: [emptyNode(sourceID, 'image', 60)] })
   db.failSave(true)
   await deleteByMenu(page, '图片节点')
-  await expect(page.getByLabel('画布保存状态')).toHaveText('保存失败')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'error')
   await expect(page.getByRole('alert')).toContainText('删除暂未保存，请重试')
   expect(db.canvas.snapshot.nodes).toHaveLength(1)
   db.failSave(false)
-  await page.getByRole('button', { name: '保存', exact: true }).click()
+  await page.getByRole('button', { name: '放大画布', exact: true }).click()
   await saved(page)
   expect(db.canvas.snapshot.nodes).toEqual([])
   await page.reload()

@@ -41,7 +41,7 @@ async function setup(page: Page, reference?: 'image' | 'audio', videoModel?: Vid
   })
   await page.route('**/api/videos/generations', (route) => { generations++; return route.abort() })
   await page.goto(`/?canvas=${canvasID}`)
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   if (reference) await expect(page.getByRole('article', { name: '参考素材', exact: true })).not.toContainText('读取中')
   await page.getByRole('article', { name: '视频 A', exact: true }).click({ position: { x: 60, y: 70 } })
   return { canvas, calls: () => generations }
@@ -95,7 +95,7 @@ test('参数弹层更改比例、画质与时长，滑块和数字同步，按�
   await expect(parameters(page)).toContainText('16:9 · 480P · 4s')
   await expect(editor(page)).toHaveText('另一个视频的草稿')
   await page.reload()
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.getByRole('article', { name: '视频 A', exact: true }).click({ position: { x: 60, y: 70 } })
   await expect(parameters(page)).toContainText('9:16 · 720P · 15s')
   expect(db.calls()).toBe(0)
@@ -164,7 +164,7 @@ test('文生视频空提示词与素材标签不能报价；2.0 家族拒绝纯�
   await editor(page).fill('')
   await expect(page.getByRole('button', { name: '生成视频', exact: true })).toBeDisabled()
   expect(db.calls()).toBe(0)
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   db.canvas.snapshot.nodes.find(node => node.id === targetID)!.data.promptParts = [
     { type: 'text', text: '参考 ' }, { type: 'reference', nodeId: sourceID, kind: 'image', name: '参考素材' },
   ]

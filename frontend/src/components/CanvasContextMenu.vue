@@ -2,11 +2,12 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { MediaKind } from '../canvas/media'
 
-const props = defineProps<{ position: { x: number; y: number }; target?: 'canvas' | 'node'; canPaste?: boolean }>()
-const emit = defineEmits<{ close: []; upload: []; addNode: [kind: Exclude<MediaKind, 'audio'> | 'text']; deleteNode: []; copyNode: [keepReferences: boolean]; paste: [] }>()
+import type { CanvasGroup } from '../api/persistence'
+const props = defineProps<{ position: { x: number; y: number }; target?: 'canvas' | 'node'; canPaste?: boolean; groups: CanvasGroup[]; grouped: boolean; multiple: boolean }>()
+const emit = defineEmits<{ close: []; upload: []; addNode: [kind: Exclude<MediaKind, 'audio'> | 'text']; deleteNode: []; copyNode: [keepReferences: boolean]; paste: []; createGroup: []; assign: [id: string] }>()
 
 const panel = ref<HTMLDivElement | null>(null)
-const screen = ref<'main' | 'nodes'>('main')
+const screen = ref<'main' | 'nodes' | 'groups'>('main')
 const placement = ref({ ...props.position })
 const hint = ref<{ kind: 'single' | 'references'; x: number; y: number } | null>(null)
 
@@ -84,7 +85,12 @@ onBeforeUnmount(() => {
     @mousedown.stop
     @wheel.stop.prevent
   >
-    <template v-if="target === 'node'">
+    <template v-if="screen === 'groups'">
+      <button role="menuitem" tabindex="-1" @click="screen = 'main'">‹ 返回</button>
+      <button v-for="group in groups" :key="group.id" role="menuitem" tabindex="-1" @click="emit('assign', group.id)">{{ group.name }}</button>
+    </template>
+    <template v-else-if="target === 'node'">
+      <template v-if="!multiple">
       <button type="button" role="menuitem" tabindex="-1" aria-describedby="copy-single-hint" @click="emit('copyNode', false)" @focus="showHint($event, 'single')" @blur="hint = null">
         <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="10" height="11" rx="1.5" /><path d="M13 6V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h2" /></svg>
         复制
@@ -95,6 +101,10 @@ onBeforeUnmount(() => {
         复制副本
         <span class="copy-help" aria-hidden="true" @mouseenter="showHint($event, 'references')" @mouseleave="hint = null"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" /><path d="M7.7 7.4a2.4 2.4 0 1 1 3.8 2c-1 .7-1.5 1.1-1.5 2.3M10 14.5h.01" /></svg></span>
       </button>
+      </template>
+      <button role="menuitem" tabindex="-1" @click="emit('createGroup')">创建分组</button>
+      <button v-if="groups.length" role="menuitem" tabindex="-1" @click="screen = 'groups'">移动到分组 ›</button>
+      <button v-if="grouped" role="menuitem" tabindex="-1" @click="emit('assign', '')">移出分组</button>
       <button type="button" role="menuitem" tabindex="-1" aria-keyshortcuts="Delete" @click="emit('deleteNode')">
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M3 5h14M7 5V3h6v2M5 5l1 12h8l1-12M8 8v6m4-6v6" />
@@ -163,6 +173,8 @@ onBeforeUnmount(() => {
 }
 
 .canvas-context-menu button {
+  overflow: hidden;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 9px;

@@ -74,7 +74,7 @@ async function setup(page: Page, model = 'seedream-5-0-lite', count = 1, referen
     }
   })
   await page.goto(`/?canvas=${canvasID}`)
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.getByRole('article', { name: '中转站图片', exact: true }).click({ position: { x: 60, y: 70 } })
   return { canvas, submissions, quotes: () => quotes }
 }
@@ -93,8 +93,7 @@ test('多张中转站图片显示总报价，每张携带单价提交并在刷�
   expect(state.quotes()).toBeGreaterThan(0)
   await expect(page.getByRole('article', { name: '中转站图片', exact: true }).locator('img')).toBeVisible()
   await expect(page.getByRole('article', { name: '中转站图片 · 2', exact: true }).locator('img')).toBeVisible()
-  await page.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.reload()
   await expect(page.getByRole('article', { name: '中转站图片', exact: true }).locator('img')).toBeVisible()
   await expect(page.getByRole('article', { name: '中转站图片 · 2', exact: true }).locator('img')).toBeVisible()
@@ -150,8 +149,7 @@ test('Seedream 5.5 普通生图选择清晰度和自动比例，生成一张并�
   await expect.poll(() => state.submissions.length).toBe(1)
   expect(state.submissions[0]).toMatchObject({ model: 'seedream-5-5', parameters: { size: 'auto', resolution: '1.5K', n: 1 }, acceptedPoints: 4 })
   await expect(page.getByRole('article', { name: '中转站图片', exact: true }).locator('img')).toBeVisible()
-  await page.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.reload()
   await expect(page.getByRole('article', { name: '中转站图片', exact: true }).locator('img')).toBeVisible()
   expect(state.submissions).toHaveLength(1)
@@ -223,8 +221,7 @@ for (const count of [2, 4]) test(`Nano Banana 2.1 ${count} 张使用一个官方
     const name = index === 1 ? '中转站图片' : `中转站图片 · ${index}`
     await expect(page.getByRole('article', { name, exact: true }).locator('img')).toBeVisible()
   }
-  await page.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.reload()
   for (let index = 1; index <= count; index++) {
     const name = index === 1 ? '中转站图片' : `中转站图片 · ${index}`

@@ -10,7 +10,7 @@ main.canvas-page {
   color: var(--color-text);
 }
 
-/* 顶部导航、保存状态与账户操作共享同一条工具栏。 */
+/* 顶部导航、任务记录与账户操作共享同一条工具栏。 */
 main.canvas-page header.canvas-header {
   top: 0;
   right: 0;
@@ -28,11 +28,8 @@ main.canvas-page .canvas-home-label { display: inline-flex; align-items: center;
 main.canvas-page .canvas-home-label > span { font-size: 20px; line-height: 1; }
 main.canvas-page .header-divider { flex: none; background: #3a3e36; }
 main.canvas-page .canvas-header h1 { flex: 1; min-width: 0; color: #e7e8df; font-size: 14px; }
-main.canvas-page .canvas-header .save-controls { position: static; display: flex; flex: none; align-items: center; gap: 10px; margin-left: auto; color: #b7bcb0; pointer-events: auto; white-space: nowrap; }
-main.canvas-page .save-status { display: inline-flex; align-items: center; gap: 6px; }
-main.canvas-page .save-status.is-saved::before { display: grid; width: 15px; height: 15px; place-items: center; border: 1px solid var(--color-accent); border-radius: 50%; color: var(--color-accent); content: '✓'; font-size: 10px; line-height: 1; }
-main.canvas-page .save-controls > button { padding: 8px 12px; border: 1px solid #41463d; border-radius: 10px; background: #20231e; color: #eceee4; }
-main.canvas-page .save-controls > button:hover:not(:disabled) { border-color: #77856d; background: #2b3028; }
+main.canvas-page .history-button { flex: none; pointer-events: auto; white-space: nowrap; cursor: pointer; font-size: 12px; padding: 8px 12px; border: 1px solid #41463d; border-radius: 10px; background: #20231e; color: #eceee4; }
+main.canvas-page .history-button:hover { border-color: #77856d; background: #2b3028; }
 main.canvas-page .canvas-header .account-control { flex: none; gap: 9px; margin-left: 0; }
 main.canvas-page .canvas-header .account-control > button { padding: 8px 11px; border-color: #50554b; border-radius: 999px; background: transparent; color: #eeefe5; }
 main.canvas-page .canvas-header .account-control > button:hover:not(:disabled) { border-color: #9ca991; background: #242820; }
@@ -117,17 +114,17 @@ main.canvas-page .reference-selection-bar .reference-selection-copy span { color
   main.canvas-page .canvas-header .account-email { display: none; }
 }
 @media (max-width: 860px) {
-  main.canvas-page header.canvas-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 12px; min-height: 0; padding: 10px 16px; }
-  main.canvas-page .canvas-header .home-button { grid-column: 1; grid-row: 1; }
+  main.canvas-page header.canvas-header { gap: 8px 12px; min-height: 0; padding: 10px 16px; }
   main.canvas-page .canvas-header .header-divider { display: none; }
-  main.canvas-page .canvas-header h1 { grid-column: 2; grid-row: 1; }
-  main.canvas-page .canvas-header .account-control { grid-column: 3; grid-row: 1; }
-  main.canvas-page .canvas-header .save-controls { grid-column: 1 / -1; grid-row: 2; margin-left: 0; }
   main.canvas-page .canvas-header .brand-mark { width: 27px; height: 27px; }
   main.canvas-page .canvas-brand-name { font-size: 18px; }
   main.canvas-page .canvas-home-label { margin-left: 4px; }
   main.canvas-page .canvas-header .account-control > button,
-  main.canvas-page .save-controls > button { padding: 6px 9px; }
+  main.canvas-page .history-button { padding: 6px 9px; }
+}
+@media (max-width: 520px) {
+  main.canvas-page header.canvas-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+  main.canvas-page .history-button { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
 }
 @media (max-width: 400px) {
   main.canvas-page header.canvas-header { gap: 7px; padding-inline: 12px; }

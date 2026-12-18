@@ -50,7 +50,7 @@ async function libraryMock(page: Page, initial: SavedCanvas[] = []) {
   })
   return { canvases, creates, taskReads, failSave(value: boolean) { failSave = value }, failList(value: boolean) { failList = value }, failCreate(value: boolean) { failCreate = value }, delaySave(value?: Promise<void>) { saveDelay = value } }
 }
-const saved = (page: Page) => expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+const saved = (page: Page) => expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
 async function create(page: Page, title: string) {
   await page.getByRole('button', { name: '新建画布', exact: true }).click()
   await page.getByLabel('画布名称').fill(title)
@@ -108,7 +108,7 @@ test('新建两张画布独立编辑，返回前等待保存，重新打开和�
   let release!: () => void
   db.delaySave(new Promise<void>((resolve) => { release = resolve }))
   await page.getByRole('button', { name: '返回首页', exact: true }).click()
-  await expect(page.getByLabel('画布保存状态')).toHaveText('正在保存…')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saving')
   await expect(page).toHaveURL(new RegExp(a))
   db.delaySave(); release()
   await expect(page.getByRole('heading', { name: '我的画布' })).toBeVisible()

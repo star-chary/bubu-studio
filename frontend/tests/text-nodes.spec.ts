@@ -38,7 +38,7 @@ async function setupCanvas(page: Page, initial?: SavedCanvas) {
     })
   }
   await page.goto(`/?canvas=${canvasId}`)
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   return { canvas, submitted, errors }
 }
 
@@ -65,10 +65,10 @@ test('文本按连接顺序进入图片任务，保存恢复并冻结已提交�
   await page.getByRole('button', { name: '返回节点' }).click()
   await expect(page.getByLabel('已连接文本，按顺序放在当前提示词前')).toContainText('1. 文本节点 2')
   await expect(page.locator('.vue-flow__edge')).toHaveCount(2)
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   expect(db.canvas.snapshot.formatVersion).toBe(1)
   await page.reload()
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await expect(page.getByRole('textbox', { name: '文本节点 1内容' })).toHaveValue('海边')
   await expect(page.locator('.vue-flow__edge')).toHaveCount(2)
   await target.click({ position: { x: 60, y: 60 } })
@@ -77,7 +77,7 @@ test('文本按连接顺序进入图片任务，保存恢复并冻结已提交�
   await expect.poll(() => db.submitted.length).toBe(1)
   expect(db.submitted[0]!.input.prompt).toBe('水彩\n\n海边\n\n一只小猫')
   await page.getByRole('textbox', { name: '文本节点 1内容' }).fill('雪山')
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   expect(db.submitted[0]!.input.prompt).toBe('水彩\n\n海边\n\n一只小猫')
   expect(db.errors).toEqual([])
 })
@@ -152,7 +152,7 @@ test('首次保存文本尚未返回时删除它，后续保存保留新格式�
     await page.getByRole('menuitem', { name: '删除', exact: true }).click()
     releaseSave()
     await expect.poll(() => bodies.length).toBe(2)
-    await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+    await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
     expect(bodies.map((body) => body.formatVersion)).toEqual([1, 1])
     expect(db.canvas.snapshot.nodes).toHaveLength(0)
   } finally { releaseSave() }
@@ -203,7 +203,7 @@ test('文本编辑不拖动节点或误删，拖动标题后位置可保存', as
   await page.mouse.move(header.x + 160, header.y + 54, { steps: 8 })
   await page.mouse.up()
   await expect.poll(() => db.canvas.snapshot.nodes[0]?.position.x).toBeCloseTo(180, 1)
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
   await page.reload()
   await expect(page.getByRole('textbox', { name: '文本节点 1内容' })).toHaveValue('甲')
   expect((await node.boundingBox())!.x).toBeCloseTo(180, 1)
@@ -234,7 +234,7 @@ test.describe('手机文本节点', () => {
       await longPress(25, 540)
       await page.getByRole('menuitem', { name: '粘贴', exact: true }).tap()
       await expect(page.getByRole('textbox', { name: '文本节点 1 副本内容' })).toHaveValue('手机上写的文字')
-      await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+      await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
       expect(db.canvas.snapshot.nodes).toHaveLength(2)
       expect(db.errors).toEqual([])
     } finally { await client.detach() }

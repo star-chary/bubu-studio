@@ -33,7 +33,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
 
     test('单指在空白处拖动画布，松手后可以反向拖动', async ({ page }) => {
       await page.goto(`/?temporary=${canvasId}`)
-      await expect(page.getByLabel('画布保存状态')).toHaveText('临时画布')
+      await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'temporary')
       await expect(page.getByText('长按空白处或节点打开菜单')).toBeVisible()
       const before = await readViewport(page)
 
@@ -53,7 +53,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
 
 test('电脑中键拖动画布，右键仍然打开菜单', async ({ page }) => {
   await page.goto(`/?temporary=${canvasId}`)
-  await expect(page.getByLabel('画布保存状态')).toHaveText('临时画布')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'temporary')
   const before = await readViewport(page)
   await page.mouse.move(400, 200)
   await page.mouse.down({ button: 'middle' })
@@ -73,7 +73,7 @@ test.describe('手机画布交互', () => {
 
   test('双指缩放和画布工具栏可用', async ({ page }) => {
     await page.goto(`/?temporary=${canvasId}`)
-    await expect(page.getByLabel('画布保存状态')).toHaveText('临时画布')
+    await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'temporary')
     const client = await page.context().newCDPSession(page)
     try {
       await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 140, y: 300, id: 1 }, { x: 240, y: 300, id: 2 }] })
@@ -94,7 +94,7 @@ test.describe('手机画布交互', () => {
 
   test('触摸拖动节点时只移动节点，轻触仍能打开编辑面板', async ({ page }) => {
     await page.goto(`/?temporary=${canvasId}`)
-    await expect(page.getByLabel('画布保存状态')).toHaveText('临时画布')
+    await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'temporary')
     await addNodeViaContextMenu(page, 30, 180, '图片')
     const node = page.getByRole('article', { name: '图片节点 1', exact: true })
     const beforeNode = (await node.boundingBox())!
@@ -124,12 +124,12 @@ test.describe('手机画布交互', () => {
       return route.fulfill({ json: canvas })
     })
     await page.goto(`/?canvas=${canvasId}`)
-    await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+    await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
     await swipe(page, { x: 100, y: 200 }, { x: 70, y: 80 })
     await expect.poll(() => canvas.snapshot.viewport.x).toBeCloseTo(70, 1)
-    await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+    await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
     await page.reload()
-    await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+    await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
     const restored = await readViewport(page)
     expect(restored.x).toBeCloseTo(70, 1)
     expect(restored.y).toBeCloseTo(80, 1)

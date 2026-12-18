@@ -55,8 +55,7 @@ async function mention(page: Page, name: string, kind: '图片' | '视频' = '�
   await expect(popup(page)).toHaveCount(0)
 }
 async function save(page: Page) {
-  await page.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page.getByLabel('画布保存状态')).toHaveText('画布已保存')
+  await expect(page.locator('.canvas-page')).toHaveAttribute('data-save-state', 'saved')
 }
 async function reopen(page: Page) { await page.getByRole('article', { name: '创作节点', exact: true }).click({ position: { x: 65, y: 75 } }) }
 

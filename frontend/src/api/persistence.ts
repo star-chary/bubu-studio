@@ -7,9 +7,11 @@ import type { MediaNodeData } from '../canvas/media'
 import type { TextNodeData } from '../canvas/textNode'
 import type { ImageGenerationOptions } from '../models/imageModels'
 
+export interface CanvasGroup { id: string; name: string; color: 'gray' | 'teal' | 'blue' | 'indigo' | 'purple' | 'green' | 'yellow' | 'orange' | 'red' | 'pink' }
 export interface CanvasSnapshot {
+  groups?: CanvasGroup[]
   formatVersion?: number
-  nodes: { id: string; position: { x: number; y: number }; data: Pick<MediaNodeData, 'kind' | 'name' | 'prompt' | 'promptParts' | 'imageModel' | 'imageOptions' | 'videoModel' | 'videoMode' | 'firstFrameId' | 'videoOptions' | 'modelSelection' | 'origin' | 'referenceIds' | 'textReferenceIds' | 'copySourceKey'> | TextNodeData }[]
+  nodes: { id: string; groupId?: string; position: { x: number; y: number }; data: Pick<MediaNodeData, 'kind' | 'name' | 'prompt' | 'promptParts' | 'imageModel' | 'imageOptions' | 'videoModel' | 'videoMode' | 'firstFrameId' | 'videoOptions' | 'modelSelection' | 'origin' | 'referenceIds' | 'textReferenceIds' | 'copySourceKey'> | TextNodeData }[]
   viewport: { x: number; y: number; zoom: number }
 }
 export interface TaskReference { nodeId: string; assetKey: string; kind: 'image' | 'video' | 'audio'; role?: 'first_frame' }
