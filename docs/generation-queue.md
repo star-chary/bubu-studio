@@ -1,21 +1,21 @@
 # PostgreSQL 持久化生成队列
 
-更新：2026-10-05。已移除图片、视频合计只能有一个活动任务的限制。不同用户、不同画布、不同节点可以同时提交，接口保存任务后返回 202，后台按名额执行，超出的任务留在数据库等待。模型和 OSS 验证使用模拟实现，不新增付费调用。
+浏览器提交生成后，接口保存任务并返回 202。不同用户、画布和节点共享数据库队列，超出并发额度的任务按顺序等待。关闭页面或退出登录不会取消已受理任务。
 
 ## 请求与数据流
 
 ```text
 用户点击生成
 → Session / CSRF / 画布与素材归属校验
-→ 校验参数、固定任务输入及参考素材快照
-→ generation_tasks 写入 queued，返回 taskId
+→ 校验参数、固定任务输入及参考素材快照，复核积分报价
+→ 同一事务冻结积分、写入流水和 queued 任务，返回包含 id 的任务对象
 → 执行槽通过 PostgreSQL 原子领取任务
 → preparing：读取并检查参考素材，临近提交时才生成签名地址
-→ submitting（视频）/ running（图片）：调用模型
-→ running：视频继续查询同一个 providerTaskId
+→ 视频及 APIMart 图片先写 submitting，再提交一次，拿到供应商任务 ID 后进入 running 轮询
+→ 方舟图片直接在 running 阶段同步调用模型
 → saving：保存供应商结果，释放生成槽
 → 独立转存槽下载、校验、存 OSS
-→ 事务登记资产并完成任务
+→ 事务登记资产、完成任务并结算冻结积分
 → 浏览器轮询，刷新后恢复对应账号、画布、节点的状态
 ```
 
@@ -33,7 +33,7 @@
 
 同一个节点只允许一个未完成任务（包含排队与转存）；其他节点不受影响。重复提交相同 taskId 和输入返回原任务；同 ID 改输入返回冲突。同节点用新 ID 重复生成或重试旧视频保存时，若已有未完成任务，返回 409 `GENERATION_BUSY`，提示该节点已有任务。
 
-等待任务按创建时间、ID 领取，已提交供应商的 running 视频优先恢复；不保证不同任务的完成顺序。当前未实现用户优先级、每用户运行配额、队列长度上限、取消排队或计费额度。仍是同一数据库 schema 的单个后端调度器，尚未支持多个后端同时消费；不同数据库 / 部署不会自动共享同一供应商账号额度。
+等待任务按创建时间、ID 领取，已提交供应商的 running 视频和 APIMart 图片优先恢复。Nano 批量图片只由主任务提交和查询，子任务等待分配结果后进入转存。当前没有用户优先级、每用户运行配额、队列长度上限或取消排队功能。不同数据库或部署不会自动共享同一供应商账号额度。
 
 ## 数据库与领取机制
 
@@ -53,30 +53,21 @@
 | --- | --- |
 | queued | 数据仍在队列，继续等待领取 |
 | preparing | 尚未调用付费模型，释放旧领取标记并回到 queued |
-| 视频 submitting | 无法确认供应商是否受理，标 interrupted，不自动重交 |
-| 视频 running | 按原 providerTaskId 继续查询，绝不重新创建 |
-| 图片 running | 沿用原策略，标 interrupted，不自动重跑付费生成 |
+| 视频或 APIMart 图片 submitting | 记为 interrupted / SUBMISSION_UNKNOWN，保留冻结积分待核查，不自动重新提交 |
+| 视频或 APIMart 图片 running | 按原 providerTaskId 继续查询，绝不重新创建 |
+| 方舟图片 running | 记为 interrupted / WORKER_INTERRUPTED，保留冻结积分待核查，不自动重跑 |
 | saving | 仅恢复转存，不调用生成接口 |
 | 视频 storage_failed | 用户重试后回到 saving，由转存槽处理 |
 
-供应商查询窗口按视频实际提交时的 started_at 计算，本地排队时长不计入；旧记录缺少该时间时兼容使用 created_at。供应商提交超时 / 5xx 的不确定状态、明确限流拒绝等仍沿用现有错误策略，不盲目重新创建付费任务。
+视频和 APIMart 图片的查询窗口为 48 小时，按实际提交时的 `started_at` 计算，本地排队时长不计入。旧记录缺少该时间时使用 `created_at`。查询失败可以退避后继续查询原任务，超窗仍不确定则转 `interrupted`。视频转存失败时，`POST /api/tasks/:taskId/storage-retries` 只重试保存，缺少地址或超窗返回 410。详见[积分结算边界](./test-credits.md)和[提交保护](./apimart-egress.md)。
 
 ## 核心文件
 
 - `backend/internal/persistence/queue.go`：配置、原子领取、视频 / 图片 / 转存执行槽。
-- `backend/internal/persistence/worker.go`、`video_worker.go`：恢复、模型阶段和转存阶段。
+- `backend/internal/persistence/worker.go`、`video_worker.go`、`apimart_image_worker.go`、`image_batch.go` 负责重启恢复、模型调用、批量图片分配与转存。
 - `backend/internal/persistence/migrations/005_generation_queue.sql`：无损迁移。
 - `frontend/src/canvas/generationStatus.ts`：区分等待、准备、提交、模型排队、生成和保存。
 
 ## 验证
 
-真实 PostgreSQL 测试位于 `queue_test.go`，每个测试使用 `frame_space_test` 下独立 schema 并清理；模拟模型和素材服务。覆盖十用户并发入队、三视频上限、逐个补位、图片独立执行、转存上限、执行器重启与原任务 ID 恢复、并发领取不重复、同节点排他、准备阶段恢复、迁移保留旧任务及排队不消耗供应商查询窗口。
-
-浏览器回归新增排队后刷新、准备素材 / 运行 / 保存状态追踪及不重复提交用例。
-
-2026-10-05 检查结果：
-
-- 157 项 Go 测试通过，真实 PostgreSQL 集成测试全部运行，无测试用例跳过；`go vet ./...` 和后端构建通过。日志为被忽略的 `.data/queue-go-tests.jsonl`。
-- 前端类型检查及生产构建通过。76 项浏览器用例覆盖通过：全量运行 75 项通过，视频状态用例因“排队中”改为“模型排队中”更新断言后专项通过。没有因此修改生成参数或重新调用真实模型。
-- 本地 `frame_space` 先备份到 `.data/backups/before-generation-queue-20261005.dump`，旧后端二进制保留在同目录。确认活动任务为 0 后重启后端，005 迁移已应用；直接查询确认旧全站唯一索引已移除，新同节点约束与队列索引存在。
-- 本地后端启动日志确认视频 3 / 图片 1 / 转存 2；8080 健康检查通过，5173 前端返回 200。没有进行公网部署或真实供应商三并发负载验收。
+[队列测试](../backend/internal/persistence/queue_test.go)覆盖并发上限、逐个补位、重启恢复、领取不重复和同节点排他。[APIMart 图片测试](../backend/internal/persistence/apimart_image_test.go)和[批量测试](../backend/internal/persistence/image_batch_test.go)覆盖异步图片与批量任务。数据库集成测试使用独立 PostgreSQL 测试库，模拟供应商和素材服务，不能据此确认真实供应商配额或 OSS 转存。

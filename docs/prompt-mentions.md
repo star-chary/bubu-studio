@@ -1,72 +1,25 @@
-# 提示词素材引用：编辑与保存
+# 提示词素材标签与优化
 
-2026-10-03：生成适配已完成，含标签的图片和视频可提交；输入快照、第三方适配和验收见 [第二阶段记录](./reference-generation.md)。
+## 编辑引用
 
-以下为 2026-10-02 第一阶段历史记录。已实现图片／视频节点的 `@` 引用编辑、真实画布资源菜单、引用关系同步及数据库保存恢复。本阶段不提供引用标签到模型输入的转换，也没有接入视频生成。
+在图片或视频生成节点输入 `@`，从本画布的图片和视频中搜索并选择。菜单支持方向键、Enter、Esc 和窄屏分类返回，输入法组词时暂停快捷键。图片节点只接受图片。音频走[媒体参考](./media-references.md)，正文连接走[文本节点](./text-node.md)。
 
-## 使用
+[PromptEditor.vue](../frontend/src/components/PromptEditor.vue) 插入完整标签，[useNodeReferences.ts](../frontend/src/canvas/useNodeReferences.ts) 同步更新 `referenceIds`。同一素材可多次提及，只添加一次参考。空节点、未保存、加载失败、正在生成或归属不符的素材不能新增标签。
 
-- 在提示词任意位置输入 `@`，菜单上方显示当前节点已引用的图片／视频，下方“素材引用”只有图片、视频两个分类。可继续在 `@` 后输入名称过滤，也可使用菜单搜索框。
-- 桌面悬停或点击分类打开右侧列表；窄屏点击分类进入子列表并可返回。上下键选择，右键进入分类、左键返回，Enter 插入，Esc 先关闭菜单、再次按关闭提示词面板。中文组词期间不处理菜单快捷键。
-- 已引用素材只插入标签；新的素材同时加入参考列表并生成连线。同一素材可以在提示词里多次提及，但参考 ID 与连线不重复。
-- 当前图片节点只能选图片，视频项展示原因并禁用；视频节点可选图片与视频。已有音频上传和旧参考入口保留，新的 `@` 菜单不展示音频、文本或资产。
-- 标签是不可拆分的编辑片段，支持光标中间插入、整块删除、撤销重做、多行输入和放大恢复。复制输出可读纯文本，粘贴只接收纯文本，不从 HTML 或 `@名称` 自动创建引用。
-- 删除标签只删除提示词中的这次提及，保留参考列表。移除参考或删除来源后，已有标签显示失效；从菜单重新引用可以修复。其他标签编号随参考顺序变化，但绑定的来源 ID 不变。
+- 删除一次提及会保留参考和连线。移除参考或删除来源后，原标签保留并显示失效。需恢复关联或移除失效标签才能生成。
+- 标签作为整体删除、撤销或重做。复制和粘贴仅交换纯文本，手写或粘贴的 `@名称` 不自动绑定素材。
+- 文生视频不能带素材标签。图生视频的标签只能指向选定首帧。
 
-## 资源与保存流程
+## 草稿与任务
 
-```text
-GET /api/canvases/:id
-  → canvases.snapshot + assets 中各节点当前资源
-  → useCanvasSession 恢复 Vue Flow 节点
-  → useNodeReferences 整理当前画布的图片／视频候选
-  → PromptEditor 插入 reference 片段，同时更新 referenceIds
-  → 提示词面板、缩略图、连线同步
-  → PUT /api/canvases/:id → 后端结构校验 → snapshot JSONB
-  → 刷新恢复片段与来源身份
-```
+[画布快照](./persistence.md) 中的 `promptParts` 保存文字及结构化片段。引用片段以 `nodeId` 绑定来源，`kind` 指明类型，`name` 保留插入时的名称。显示编号随附件顺序变化。兼容字段 `prompt` 由文字和 `@名称` 拼成，删除全部标签后可省略 `promptParts`。
 
-菜单不单独请求数据库，不展示整个账户、历史任务产物或删除节点残留资源。候选来自当前画布节点；空节点不列入，有本地预览但未保存、保存中、读取失败、正在生成或归属不符的素材不可新增引用。保存过的暂时失效素材保留可解释状态。
+[后端校验](../backend/internal/persistence/prompt.go)要求两种表示一致，限制最多 1000 个片段，并检查类型、UUID、自引用和名称。草稿允许保留失效标签以便修复。生成时才固定素材键和提交文本，后续编辑不会更改既有任务。最终长度按[模型规则](./prompt-limits.md)计算。
 
-`MediaNodeData` / 后端 `NodeData` 增加可选 `promptParts`：
+## 优化提示词
 
-```json
-[
-  { "type": "text", "text": "参考 " },
-  { "type": "reference", "nodeId": "来源节点UUID", "kind": "image", "name": "茶叶.png" },
-  { "type": "text", "text": " 的色彩" }
-]
-```
+点击优化时，[usePromptOptimization.ts](../frontend/src/canvas/usePromptOptimization.ts) 将标签及能识别的手写编号替换为有序占位符，只提交本节点的文字、类型和可用字数。引用的文本节点保留原文。有长度限制时会为这些文字预留空间。
 
-`nodeId` 是身份；`name` 是插入时保留的名称，供缺失素材时展示。缩略图、分类编号、当前名称由节点和参考列表派生，不保存 HTML、预览 URL 或编号作为身份。草稿跟随来源节点的当前资源；固定实际资源 Key 的任务快照属于第二阶段。
+`POST /api/prompts/optimize` 使用[图片或视频规则](../backend/internal/server/prompt_optimization.go)调用 [APIMart 文本模型](../backend/internal/apimart/prompt_optimization.go)，会产生独立的供应商请求。前端核对草稿状态、占位符数量与顺序和最终长度，校验通过后直接应用并支持撤销。失败或草稿已变动时保留现有输入。直接生成不经过这个接口。
 
-原有 `prompt` 保留为兼容文本投影（文字片段原文，引用片段为 `@` 加保存的名称）。含标签时两者一起保存，后端验证投影一致。删除全部标签后省略 `promptParts`，恢复旧的纯文本格式。旧画布无需迁移。
-
-仍使用现有 `canvases.snapshot` JSONB，没有新增表、迁移、Redis 或队列。后端限制最多 1000 个片段。草稿受画布快照大小约束，生成时按[模型规则](./prompt-limits.md)校验最终提示词。后端验证类型、UUID、自引用、名称及图片节点的输入类型。允许保存来源已删除的引用片段，以便显示失效并修复；有效 `referenceIds` 仍须满足原有同画布节点关系校验。
-
-## 第一阶段生成边界（第二阶段已替换）
-
-含引用片段的草稿显示“生成适配尚未接通”，图片生成按钮禁用；提交函数也检查结构化片段。数据库模式下 `CreateTask` 在新任务入队前拒绝此类草稿，返回 409 `PROMPT_REFERENCES_NOT_READY`。已经创建的任务依然按原幂等键返回，不受后来草稿变化影响。
-
-纯文本及原有“参考”方式的图片生成保持原流程。视频节点仍没有生成按钮。此处的阻止提交是第一阶段的显式范围，不代表供应商不支持引用。
-
-后续需要实现片段解析、参考编号与媒体顺序的一致转换、不可变资源 Key 快照及后端可信校验，再核对所选供应商规则。不能把编辑器标签、HTML、节点 ID 或页面的 blob 地址直接传给第三方。
-
-## 验证
-
-- 前端构建与类型检查通过；55 项浏览器回归通过（含 7 项新增引用专项），覆盖重复提及、标签身份、删除与修复、刷新、搜索、键盘、组词事件、粘贴、撤销、换行、窄屏与旧生成入口。
-- 末轮曾有一个旧持久化用例因 Chromium `ERR_NO_BUFFER_SPACE` 未能加载 Vite 客户端模块而未启动页面；追踪确认后，持久化及引用两组共 13 项复测全部通过。
-- Go 全量测试及 vet 通过，设置独立 `frame_space_test` PostgreSQL 连接；新增验证片段校验、真实数据库往返保存、带标签的新任务不入队、移除标签后恢复及旧任务幂等返回。
-- 真实 Chrome → Go → PostgreSQL / OSS 验收通过：独立画布上传 1 张自制图片与 1 段自制视频；从菜单插入两类标签，保存并刷新恢复，移除再引用修复失效标签。生成请求 0、页面运行错误 0。
-- 本地证据：`frontend/artifacts/prompt-mentions-live.json`、`prompt-mentions-live-menu.png`、`prompt-mentions-live.png`。验收画布 ID：`5098dc01-d6ff-4d45-b5a1-f3a94f417251`。
-- 验证中修复了窄屏悬停使点击落到下层、多行 DOM 光标映射、行末回车后继续输入的位置问题。中文输入法通过组词事件测试，尚未进行人工真机输入法验收；没有调用付费模型或验证生成效果。
-
-显式复验（会新建画布并上传两份自制素材；拦截生成请求）：
-
-```powershell
-cd frontend
-$env:RUN_LIVE_PROMPT_MENTIONS = '1'
-node scripts/verify-live-prompt-mentions.mjs
-```
-
-核心模块：`PromptEditor.vue` 管理编辑与菜单，`prompt.ts` / `promptDom.ts` 管理片段和光标，`useNodeReferences` 复用引用关系，`useCanvasSession` 保存恢复，后端 `persistence/prompt.go` 校验草稿。普通 DOM／Vue API 不需要记忆，重点是理解“显示标签、稳定身份、草稿保存、任务输入”四者的边界。
+回归用例见 [prompt-mentions.spec.ts](../frontend/tests/prompt-mentions.spec.ts) 和 [prompt_optimization_test.go](../backend/internal/server/prompt_optimization_test.go)。

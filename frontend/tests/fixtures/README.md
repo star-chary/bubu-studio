@@ -5,13 +5,13 @@
 - `sample-image.png`：960 × 540 PNG。
 - `sample-video.mp4`：320 × 240，3 秒、12 fps、H.264 / yuv420p、无音轨。
 
-第三步补充的自制参考样本（2026-10-02 已经后端 ffprobe、浏览器、OSS 验证）：
+另有三份自制参考样本。
 
 - `reference-video.mp4`：854 × 480，2 秒，24 fps，H.264 / yuv420p，无音轨，283035 字节。
 - `reference-audio.wav`：2 秒，48 kHz，单声道，PCM s16le，自制节奏，192078 字节。
 - `reference-audio.mp3`：同一段节奏，MP3 / 96 kbps，24812 字节；实际探测时长 2 秒。
 
-在项目根运行 `./scripts/create-reference-fixtures.ps1` 可重新生成这三份文件，需 FFmpeg。不同 FFmpeg 版本可能产生不同字节和哈希，按实际文件重新验收。上述 2 秒是输入参考长度，后续真实生成输出默认 4 秒 / 480p。
+在项目根运行 `./scripts/create-reference-fixtures.ps1` 可重新生成这三份文件，需 FFmpeg。不同 FFmpeg 版本可能产生不同字节和哈希，按实际文件重新验收。上述 2 秒是输入参考长度，输出参数由所选模型和任务决定。
 
 需要重新生成时，在 `frontend/` 下执行：
 

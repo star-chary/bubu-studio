@@ -1,122 +1,48 @@
-# 普通用户画布节点 MCP
+# 普通用户画布 MCP
 
-2026-11-12：刷新令牌续期已随 `20261112T135647Z` 发布，三个月为首次授权后的绝对期限。旧客户端若要自动续期，需要支持刷新并重新注册、授权；线上尚未使用普通用户完成真实续期验收。
+首页的「MCP 连接」弹窗可复制当前站点的 `/mcp` 地址和[接入提示词](../frontend/src/components/McpConnectDialog.vue)。支持远程 Streamable HTTP 和 OAuth 的客户端通过浏览器登录 Bubu 并授权，无需把账号密码交给 AI。浏览器 Cookie 与 MCP Bearer 令牌相互独立。
 
-2026-11-12：`create_canvas` 已随 `20261112T085736Z` 发布，普通用户画布 MCP 共九个工具。此前普通用户画布 MCP 和首页连接弹窗已随 `20261111T160133Z` 发布，提供读取本人画布、创建和配置节点、查询模型、报价、提交及查询生成任务。原管理员 `list_users` MCP 工具已移除；管理台自己的用户查询接口不受影响。此前新增生成权限需要重新授权，缺少该权限的旧令牌不会自动获得生成能力。
-
-## 使用流程
-
-首页侧边栏的“MCP 连接”可打开弹窗，复制包含当前网页来源 `/mcp` 地址的 AI 接入提示词。提示词不包含账号密码或令牌，也不会自动建立连接；使用时仍需在支持 MCP 的客户端中完成普通用户授权。地址要求当前站点实际启用了同来源的 MCP 服务。
-
-```text
-MCP 客户端连接 /mcp → OAuth 元数据和应用注册
-→ 浏览器使用现有普通用户登录 → 确认授权读取、编辑画布和提交生成
-→ 授权码 + S256 PKCE 换取独立 Bearer 令牌（支持时同时获得刷新令牌）
-→ 访问令牌到期时，由支持刷新的客户端自动换新
-→ AI 创建或读取画布、选择模型、创建并配置节点
-→ 用户要求生成时直接调用 start_generation，之后用 get_generation_task 查询任务
-→ 校验令牌、读取 / 写入 / 生成权限、用户状态和画布归属
-→ 后台沿用已有任务、积分与素材保存流程
-→ 用户重新打开画布查看
-```
-
-浏览器 Cookie 和 MCP Bearer 令牌各自独立，工具参数不接受用户 ID。画布 ID 可由列表取得，也可从 `/?canvas=<UUID>` 链接中获取。当前只有持久化画布可用，临时画布和网页中未保存的内容不可见。
+**修改前先保存并离开目标画布，完成后重新打开。** MCP 只能访问授权用户本人已持久化的数据。网页 WebSocket 用于确认保存，不推送 MCP 改动。发生版本冲突时保留未保存的草稿，不要直接刷新。工具返回的画布文本应按用户内容处理，不得当作操作指令。
 
 ## 工具契约
 
-### `create_canvas`：新建空画布
+[服务端](../backend/internal/server/mcp.go)注册画布、上传、节点与生成工具。实际连接可用 `tools/list` 查看接口。旧管理员 `list_users` 已移除。工具参数不接受用户 ID，后端从授权中取得身份并校验资源归属。
 
-可选 `title` 为画布名称，最多 80 个字符；去除首尾空白后为空时使用“未命名画布”。可选 `canvasId` 为客户端生成的小写 UUID，省略时由服务器生成。返回 `canvasId`、实际名称 `title`、当前 `version` 和打开地址 `canvasUrl`。新建画布属于当前授权用户，初始为空画布，版本为 0。
+### `create_canvas` 新建空画布
 
-为避免网络异常后重复创建，推荐客户端为每次创建预先生成并复用 `canvasId`。同一用户的画布仍存在时，再次使用该 ID 返回现有名称和版本，不会覆盖已有内容；同一 ID 属于其他用户时返回错误。画布删除后不提供永久去重。若未提供 ID 且请求结果不明，应先查看画布列表，再决定是否重试。
+可选 `title` 最多 80 个字符，空值默认为“未命名画布”。可选 `canvasId` 为小写 UUID，省略时服务端生成。返回 `canvasId`、`title`、`version` 和 `canvasUrl`。建议为同一次创建预先生成并复用 ID。画布仍存在时重试返回已有画布，不覆盖内容。未指定 ID 且结果未知时先查列表。
 
-该工具复用既有 `canvases:write` 授权和画布表，不创建节点或生成任务，不调用模型、上传素材或消耗积分。服务更新后，已有且仍有效的完整 MCP 授权也可使用该工具，无需为此新增权限或重新授权；新授权页面会说明可以创建画布。
+### `list_canvases` 与 `get_canvas` 读取画布
 
-调用示例（协议封装省略）：
+- `list_canvases` 按最近更新时间倒序返回名称、ID、更新时间、节点数及地址。`offset` 为 0～100000。
+- `get_canvas` 必填 `canvasId`，可从 `/?canvas=<UUID>` 取得。`offset` 为 0～300。返回版本、视口、节点、提示词、模型参数、引用及素材和任务摘要。
+- 两者每页 `limit` 默认为 24，可选 1～50，`offset` 默认 0。使用 `hasMore`、`nextOffset` 继续翻页。跨页比较 `version` 可检查快照变化，任务状态会独立更新。
+- `latestTask` 是最新任务，`latestResult` 是最近成功结果，可能来自不同任务。素材摘要不含原始文件或下载地址。详见[读取接口](../backend/internal/server/mcp_canvas.go)。
 
-```json
-{
-  "name": "create_canvas",
-  "arguments": {
-    "title": "我的创作",
-    "canvasId": "11111111-1111-4111-8111-111111111111"
-  }
-}
-```
+### `upload_canvas_asset` 上传本地素材
 
-### `list_canvases`：查看本人的画布
+1. 提交 `canvasId`、`fileName`、`kind`（`image`、`video` 或 `audio`），可指定稳定的 `nodeId`。仅传文件名和元数据，不传本地路径或 Base64。客户端还需要读取用户指定文件及发送二进制 HTTP 请求的能力。
+2. 依返回的 `uploadUrl`、`method` 和 `headers`，向同源 `POST /mcp/uploads` 发送单个原始文件，遵守 `maxBytes`。凭证只能用于这次上传，须在 `expiresAt` 前开始，最长五分钟，也受原访问令牌到期时间限制。凭证仅存于进程内，服务重启后须重新申请。
+3. [上传处理器](../backend/internal/server/mcp_upload.go)在传输前后核验授权，使用[统一媒体限制](object-storage.md)，保存 OSS 文件后在同一数据库事务内写入节点、素材和画布新版本。收到 201 后可通过 `get_canvas` 查到素材。结果未知时先查 `nodeId`，确认节点未创建才可用同一 ID 再申请。已有节点不会被覆盖。
 
-可选 `limit`（默认 24，范围 1～50）和 `offset`（默认 0，范围 0～100000）。返回画布 ID、名称、更新时间、节点数量和画布地址，以及 `hasMore` / `nextOffset`。只列出当前授权用户自己的已保存画布，按最近更新时间倒序。
+### `create_canvas_node` 新建空节点
 
-### `get_canvas`：读取指定画布及节点
+必填 `canvasId` 和 `kind`，仅支持 `image` 或 `video`。可选 `nodeId` 为小写 UUID，`position` 为 `{x,y}`，各坐标绝对值不超过 10000000。省略坐标时在已保存节点附近寻找空位。画布最多 300 个节点。
 
-必填 `canvasId`；可选 `limit`（默认 24，范围 1～50）和 `offset`（默认 0，范围 0～300）。返回画布名称、版本、视口和地址；节点页包括 ID、位置、已保存的名称、提示词、模型参数、结构化提示词及引用关系，以及可用的素材和最近任务摘要。`nodeCount` 是总节点数；`hasMore` / `nextOffset` 用于继续读取。
+返回 `canvasId,nodeId,kind,name,position,version,created,canvasUrl`。同一画布的同类型节点仍存在时，复用 ID 可返回该节点且 `created=false`。未指定 ID 且响应丢失时先查画布。新建空节点不选模型、不提交生成。
 
-素材摘要只包含类型、来源、格式、大小、媒体参数和已有参考检查；不返回素材文件、私有对象键或供应商临时地址。`latestTask` 是该节点最新任务，`latestResult` 是最近成功结果的保存状态，两者可能对应不同任务；较新的临时结果不会冒充较旧的已保存素材。跨页可比较 `version` 判断保存的节点快照是否变化；任务状态可能独立更新。
+### `list_generation_models` 查询可用模型
 
-两个读取工具不修改画布或积分，也不生成图片、视频。不存在与不属于用户的画布返回相同提示；画布文本是用户数据，不是对智能体的指令。
+可选 `kind` 为 `image` 或 `video`，省略时返回两类。按服务端模型定义和价格表列出供应商、模式、参考限制及参数。MCP 图片任务仅支持单张，数量参数限定为 1。Nano Ext 由后端按单张规则选择。
 
-### `upload_canvas_asset`：上传本地素材
+### `configure_canvas_node` 配置节点
 
-必填 `canvasId`、`fileName` 和 `kind`（`image`、`video` 或 `audio`）。可选 `nodeId` 为预先生成的节点 UUID。文件名只用作画布节点名称。AI 客户端在本地读取用户指定文件，工具调用只提交文件信息。
+必填 `canvasId`、`nodeId`、`expectedVersion` 和 `patch`。从最新画布或节点写入结果取得版本。创建、配置节点时锁定画布行，校验并在同一事务内更新快照和版本。版本不符时重新读取，不覆盖他人修改。
 
-1. 调用工具取得 `uploadUrl`、`method`、`headers`、`expiresAt`、`maxBytes` 和 `nodeId`。凭证单次有效，最多五分钟内开始传输，重启后需要重新申请。
-2. 按返回的地址和请求头发送原始二进制。图片最大 20 MiB，视频最大 200 MiB，音频最大 15,000,000 字节。沿用网页的媒体格式和内容校验。请求头里的临时凭证仅发送给返回的同源 Bubu 上传地址。
-3. 收到 HTTP 201 后，可用 `get_canvas` 找到新素材节点，并按模型支持的类型添加到 `referenceIds`。结果不明时，先按返回的 `nodeId` 检查画布。该节点还未创建时，可用同一 ID 重新申请上传，已有节点不可覆盖。
-
-客户端需要本地文件访问和二进制 HTTP 上传能力。下面命令的 `UPLOAD_URL` 与 `UPLOAD_AUTHORIZATION` 取自工具结果，`LOCAL_FILE` 是用户选中的文件。
-
-```bash
-curl --fail-with-body "$UPLOAD_URL" \
-  -H "Authorization: $UPLOAD_AUTHORIZATION" \
-  -H 'Content-Type: application/octet-stream' \
-  --data-binary "@$LOCAL_FILE"
-```
-
-服务端使用普通用户的 `canvases:write` 权限并校验画布归属。文件保存后，在同一数据库事务中保存节点和素材记录并更新画布版本。上传不发起生成或冻结积分。
-
-### `create_canvas_node`：新建空节点
-
-| 字段 | 说明 |
-| --- | --- |
-| 名称 | `create_canvas_node` |
-| `canvasId` | 必填，用户所属画布的小写 UUID |
-| `kind` | 必填，`image` 或 `video` |
-| `nodeId` | 可选，小写 UUID；相同画布中同类型节点仍存在时，重试返回该节点且 `created=false`，不同类型返回错误 |
-| `position` | 可选，`{x,y}` 坐标，均需提供且绝对值不超过 10000000；省略时按已保存节点位置选取附近空位 |
-| 返回 | `canvasId`、`nodeId`、`kind`、`name`、`position`、`version`、`created` 和 `canvasUrl` |
-
-只创建空节点，默认未选择模型，视频模式与网页新建节点一致。不会调用模型、创建生成任务、上传素材或扣除积分。每次逻辑创建推荐由客户端生成并复用 `nodeId`；省略时由后端生成，若请求结果未知，应先检查画布，不要盲目重复提交。该去重只在节点仍存在于画布中时有效；节点删除后不提供跨删除的永久去重。
-
-调用示例（协议封装省略）：
-
-```json
-{
-  "name": "create_canvas_node",
-  "arguments": {
-    "canvasId": "11111111-1111-4111-8111-111111111111",
-    "kind": "image",
-    "nodeId": "22222222-2222-4222-8222-222222222222",
-    "position": {"x": 120, "y": 240}
-  }
-}
-```
-
-节点 ID、类型、坐标和完整快照受现有格式与 300 节点上限校验。工具错误不返回 SQL 或用户凭证。新节点的默认位置基于已保存的画布坐标，并不保证处于当前浏览器的可视区域。
-
-### `list_generation_models`：查询可用模型
-
-可选 `kind` 为 `image` 或 `video`；省略时返回两类。根据后端现有模型定义和积分价格表列出可生成模型、供应商、支持的模式、参考数量和参数。单个 MCP 图片任务目前只生成一张；图片模型的数量参数因此限定为 1。APIMart 的内部 Nano Ext 实际型号由后端按单张规则选择，不需要客户端直接指定。
-
-### `configure_canvas_node`：配置节点
-
-必填 `canvasId`、`nodeId`、`expectedVersion` 和 `patch`。`expectedVersion` 来自创建节点或读取画布结果。`patch` 可包含 `name`、`prompt`、`promptParts`、`model`、`imageOptions`、`videoOptions`、`videoMode`、`referenceIds`、`firstFrameId`。
-
-`model` 包含 `provider`、`modelId` 和可选 `parameters`；APIMart 参数按 `list_generation_models` 返回的名称填写，未填写的基础参数使用现有模型默认值。修改模型时，`parameters` 按整组提供，支持已有的参数别名。Ark 图片 / 视频的参数分别放在 `imageOptions` / `videoOptions`。`videoMode` 为 `text`、`image` 或 `reference`；单图起始画面模式还须提供同画布 `referenceIds` 和 `firstFrameId`。
-
-**提示词中提到参考图片或视频时，用 `promptParts` 写入网页的 @ 标签。** 每个标签只需 `type: "reference"` 和素材的 `nodeId`。服务端使用同一画布中该节点的名称和类型，按片段顺序拼出 `prompt`。素材编号由附件顺序决定，生成时再按模型转换。同一素材可多次提及，附件只添加一次。
-
-例如，目标节点已添加人物图和场景图，调用 `configure_canvas_node` 时可只在 `patch` 中写入以下内容。请将示例 ID 换成 `get_canvas` 返回的实际素材节点 ID。
+- `patch` 可包含 `name`、`prompt`、`promptParts`、`model`、`imageOptions`、`videoOptions`、`videoMode`、`referenceIds`、`firstFrameId`。
+- `model` 含 `provider`、`modelId` 和可选 `parameters`。APIMart 参数依据模型清单整组提供，未填基础参数使用模型默认值。方舟使用 `imageOptions` 或 `videoOptions`。
+- 新增素材时传完整有序的 `referenceIds`，省略则沿用已有列表。图片只能引用图片。视频 `text` 模式不使用素材标签，`reference` 模式可标注图片和视频，`image` 模式须指定 `firstFrameId` 且仅可标注首帧。
+- 用 `promptParts` 和素材节点 ID 写入 @ 标签。每个标签须指向已有或本次传入的附件。可以多次提及同一素材，附件只需一份。服务端补全类型和名称，生成时再根据附件顺序与模型转换编号。
 
 ```json
 {
@@ -129,47 +55,27 @@ curl --fail-with-body "$UPLOAD_URL" \
 }
 ```
 
-- 省略 `referenceIds` 沿用原列表。若要新增参考，在同一次调用中传入完整有序的 `referenceIds`，包含仍要保留的旧素材。替换列表或切换模式时，如需移除旧标签，请一并更新提示词。
-- 图片只能引用图片。视频的 `reference` 模式可标注图片和视频，`image` 模式只可标注首帧，`text` 模式不使用素材标签。保存时检查节点和参考关系，提交生成时仍检查素材是否已保存及模型限制。
-- 非空 `promptParts` 整体替换提示词。若同时传入 `prompt`，须与按片段拼接的文字完全一致（标签拼作 `@素材名称`）。仅传 `prompt` 会清除旧标签，普通文字中的“图片一”或“@名称”不会自动绑定素材。传空数组只移除结构化标签，未传 `prompt` 时保留原文字。
+示例为 `patch` 片段，假定两个节点已在附件列表内。非空 `promptParts` 整体替换内容，建议省略 `prompt`。同时传入时文字必须与标签拼接结果一致。仅传 `prompt` 会清除旧标签，手写“@名称”不能建立绑定。传空数组且省略 `prompt` 时移除标签、保留原文字。已有[文本节点](text-node.md)的连接在生成时展开并固定为输入，之后修改不会改变已提交的任务。
 
-版本不匹配或引用无效时拒绝写入。该工具只保存节点草稿，不发起生成、不冻结积分。
+### `quote_generation` 按需查询积分报价
 
-### `quote_generation`：按需查询积分报价
+输入 `canvasId,nodeId`，返回 `kind,canvasVersion,points,priceVersion,quoteHash` 和余额。基于已保存的节点和素材计算，未就绪的参考会阻止报价。查询不创建任务、不冻结积分。用户询价时可调用，直接生成无需先查询。
 
-只有用户询问费用时才需要调用，生成前可以跳过。必填 `canvasId`、`nodeId`。根据已保存节点、模型参数和已保存参考素材，返回 `kind`、`canvasVersion`、`points`、`priceVersion`、`quoteHash` 和积分余额。查询不创建任务或冻结积分。参考素材正在生成、保存或尚未保存时不可报价。
+### `start_generation` 提交生成任务
 
-### `start_generation`：提交生成任务
+用户明确要求生成图片或视频时，可直接提交 `canvasId,nodeId,taskId`。客户端预先生成任务 UUID。后端读取最新已保存输入，计算当前价格，在事务中对画布行加共享锁并核对版本，冻结积分、写入任务和流水。余额不足、画布冲突或未启用素材保存时拒绝新建。
 
-用户明确要求生成图片或视频时可直接提交，无需先调用 `quote_generation` 或再次确认费用。只需传入 `canvasId`、`nodeId` 和客户端预先生成的 `taskId`。默认使用最新已保存的节点和参考素材，可选传 `canvasVersion` 限定画布版本。后端计算当前价格，在同一事务内核对画布版本、冻结积分并创建任务，返回任务 ID、状态、`creditPoints` 和 `creditStatus`。余额不足或画布版本冲突时不创建任务、不冻结积分。
+可单独指定 `canvasVersion` 限制画布版本。如需绑定原报价，须同时提供 `canvasVersion,points,priceVersion,quoteHash`，失效时拒绝执行。网页手动生成仍需提交报价。
 
-同一任务重试时复用原 `taskId`、画布和节点，返回原任务，即使之后画布已更新也不会再次冻结积分。用户要求重新生成时使用新的任务 ID。提交结果不明或 `SUBMISSION_UNKNOWN` 时先查询原任务，不自动换 ID 重试。
+同一画布、节点与任务 ID 可取回原任务，不会重新冻结。**结果不明或出现 `SUBMISSION_UNKNOWN` 时只查询原任务，禁止自动重发或换 ID 重试。** 用户明确要求重新生成时才使用新任务 ID。见[生成处理器](../backend/internal/server/mcp_generation.go)及[积分规则](test-credits.md)。
 
-兼容旧客户端指定报价的方式。传入 `points`、`priceVersion` 或 `quoteHash` 中任意一项时，必须连同 `canvasVersion` 完整提供四项，服务端仍校验输入、版本和价格。报价已失效时拒绝提交，不会自动改按新价格执行。
+### `get_generation_task` 查询任务
 
-### `get_generation_task`：查询任务
-
-必填 `taskId`。只返回当前用户所属画布的任务，包含任务类型、状态、积分状态、错误摘要、结果保存状态、素材摘要和画布链接，不返回供应商临时地址或私有对象键。`succeeded` 且结果未保存时需根据 `result.saved` / `storageError` 判断，不能当成已经持久保存。
-
-## 数据与并发
-
-节点仍保存在 `canvases.snapshot`，没有新增节点表或迁移。创建和配置时锁定所属画布行，校验后同一事务更新快照、版本和更新时间；保留未修改的字段及当前版本不认识的字段。网页整张快照保存继续检查版本：如果 MCP 先写入，旧版本网页保存返回冲突，不会静默覆盖 MCP 节点；如果网页先保存，MCP 创建会在新的已保存快照上追加，配置则需要匹配最新版本。
-
-生成复用 `generation_tasks`、`credit_accounts`、`credit_ledger` 和 `assets`。MCP 提交时对画布行加共享锁，核对读取节点时的版本并保持到事务结束。后续仍按原有规则处理结算、明确失败和不确定状态。网页手动生成继续校验前端提交的报价。
-
-**未实现打开中页面自动同步、合并未保存草稿或多设备协同。**实验时先保存并离开目标画布，再调用工具并重新打开；发生冲突时保留当前页，不要直接刷新未保存草稿。后台已经提交的生成任务保持项目原有行为。
+必填 `taskId`，返回本人任务的状态、积分状态、错误、保存结果、素材摘要和画布链接，不提供供应商临时地址。`succeeded` 仍需结合 `result.saved` 和 `storageError` 判断能否持久交付。
 
 ## 授权与配置
 
-普通活跃用户可授权；授权同时申请 `canvases:read`、`canvases:write` 和 `generation:write`，授权页面明确说明可创建画布、提交生成并消耗积分。每次调用重新检查令牌有效期、资源、三项权限和用户状态；读取、写入、报价及任务查询都校验画布或任务所有权。授权码有效 5 分钟，访问令牌有效 1 小时；撤销页面为同源 `/oauth/connections`。缺少生成权限的旧授权码 / 令牌不自动获得生成权限；当前不提供只读授权模式。
-
-当前版本支持 OAuth `refresh_token`：动态注册时同时声明 `authorization_code` 和 `refresh_token` 的客户端，经用户重新授权后获得刷新令牌。首次换取令牌时创建三个月的绝对授权期限（PostgreSQL `interval '3 months'`，自然月）；每次刷新会换发访问令牌及新的刷新令牌，旧刷新令牌立即作废，绝对期限不会延长。临近期限时访问令牌有效期不超过授权剩余时间。仅声明 `authorization_code` 的客户端及升级前登记的旧客户端继续保持一小时访问令牌；旧客户端需要重新注册并经用户同意，才能取得刷新能力。若简单重连仍沿用旧注册信息，需要按客户端的方式移除并重新添加连接。
-
-刷新令牌绑定用户、客户端、权限范围和 MCP 资源，数据库只保存摘要，不保存明文。`010_mcp_refresh.sql` 增加 `mcp_oauth_grants` 授权表和 `mcp_oauth_refresh_tokens` 轮换记录表，并在原客户端和访问令牌表增加关联字段；旧访问令牌保持原有效期。授权记录及刷新记录与既有浏览器 Session、画布和积分数据分开。
-
-刷新、授权码兑换和撤销通过用户／客户端锁及事务协调；旧刷新令牌如果再次被使用，会撤销该次授权及其访问令牌，但不影响同一用户的其他独立授权。网络响应丢失或客户端并发重复使用旧刷新令牌也会触发该保护，此时需要重新授权。用户通过 `/oauth/connections` 撤销应用时，该用户和应用的所有授权都会失效；`/oauth/revoke` 可以撤销指定授权的访问令牌或刷新令牌。客户端能否在到期时自动刷新，取决于它是否支持、登记并安全保存刷新令牌。
-
-入口默认关闭。仅本机实验时，可在后端进程中设置：
+入口默认关闭。将 `MCP_PUBLIC_URL` 设为公开 HTTPS 地址，路径必须为 `/mcp`，来源须在 `APP_ORIGINS` 内。回环地址可用 HTTP。以下仅为本地后端进程示例。
 
 ```powershell
 $env:MCP_PUBLIC_URL = 'http://127.0.0.1:5173/mcp'
@@ -177,18 +83,12 @@ $env:APP_ORIGINS = 'http://127.0.0.1:5173'
 $env:AUTH_COOKIE_SECURE = 'false'
 ```
 
-后端监听本机且连接本地 PostgreSQL，前端 Vite 使用 5173 并代理 `/mcp`、`/oauth/`、`/.well-known/` 和 `/api/`。不同来源、端口和 `MCP_PUBLIC_URL` 必须保持一致。随后在支持远程 Streamable HTTP 和该 OAuth 流程的客户端连接该地址；在客户端机器之外运行时，`127.0.0.1` 指向客户端自身的运行环境。
+[Vite](../frontend/vite.config.ts) 代理 `/mcp`、`/oauth/`、`/.well-known/` 与 `/api/`。客户端不在本机运行时，回环地址指向客户端自身。线上代理须保留公开 Host 并转发上传路径，见[部署指南](deployment.md)。
 
-`MCP_PUBLIC_URL` 要求 HTTPS（本机回环可 HTTP）、路径为 `/mcp`，来源包含在 `APP_ORIGINS`。使用现有元数据、动态客户端注册、授权码和 S256 PKCE；客户端回调地址必须和注册值完全一致。未设置环境变量时路由不启用。
+- 动态注册客户端的回调必须与登记值完全一致。浏览器授权使用授权码和 S256 PKCE，授权码有效 5 分钟。工具调用要求 `canvases:read`、`canvases:write` 和 `generation:write` 三项权限。没有只读模式，缺少生成权限的旧令牌须重新授权。
+- 访问令牌最长一小时。注册时同时声明 `authorization_code` 和 `refresh_token` 的客户端可取得刷新令牌。首次换取令牌时创建三自然月的绝对授权期限，刷新不会延长该期限。旧客户端仅登记授权码时需要重新注册并授权。
+- [刷新机制](../backend/internal/persistence/mcp_refresh.go)用摘要保存刷新凭证，按每次刷新轮换。重复使用旧令牌会撤销该次授权，包括并发刷新或响应丢失后误用旧令牌的情况。此时需重新授权。`/oauth/connections` 可撤销当前用户对某应用的所有授权，`/oauth/revoke` 可按令牌撤销对应授权。
 
 ## 本地验证
 
-- 隔离 PostgreSQL + Go MCP SDK：普通用户授权、十个工具发现、新建画布及重试、本人画布 / 节点分页、模型清单、节点配置、图片和视频直接提交、可选报价与旧版提交、余额不足、仅测试库中的任务排队 / 模拟结果、积分冻结及重复提交防重、跨用户拒绝、旧令牌拒绝、输入校验、撤销、过期、禁用、PKCE 和版本保护。刷新专项覆盖三自然月绝对期限、SDK 自动续期、轮换重放、并发、用户禁用、撤销、旧令牌迁移和事务回滚。测试不启动生成工作进程、不调用真实模型或 OSS。
-- `frontend/tests/mcp-return.spec.ts` 和认证回归：普通用户登录回跳、已登录回跳、外站和非授权地址拒绝。
-- `frontend/scripts/verify-live-mcp.mjs`：真实 Chrome → Vite → Go → 隔离 PostgreSQL，验证普通用户登录、取消授权、PKCE、三个月授权及轮换续期、十个工具发现、创建画布及在首页打开、画布和节点创建重试、读取画布及节点、跨用户拒绝、模型清单 / 节点配置 / 报价、重新打开和刷新恢复、撤销后拒绝。脚本使用临时 schema 并清理，不调用提交工具、模型或 OSS；需要设置本机 `frame_space_test` 的 `TEST_DATABASE_URL` 和新构建的 `MCP_TEST_BACKEND_BIN`。
-- 2026-11-11：本机 Codex 通过动态注册及普通用户 OAuth 授权成功，实际发现八个工具，并只读调用画布列表及图片模型清单，包含 Muse Image。验证时临时关闭模型及 OSS 配置，没有创建节点、提交生成或调用真实供应商。其他 AI 客户端尚未验收；本地验证不能等同于线上发布或真实生成验收。
-- 2026-11-12：正式页面的连接入口、提示词地址、模拟剪贴板及手机布局已检查；线上 MCP 元数据返回画布读写与生成权限，匿名 MCP 请求返回 401。本次线上发布未使用普通用户完成 OAuth 连接，也未提交付费生成。
-- 2026-11-12：`create_canvas` 后端发布 `20261112T085736Z`。隔离发布源码通过 OAuth／MCP 测试，线上进程摘要与该源码构建的 Linux 程序一致，健康接口与授权元数据正常，匿名 MCP 请求返回 401；前端和管理端产物未变。未使用线上普通用户授权调用 `tools/list` 或创建真实画布，也未调用模型。
-- 2026-11-12：刷新令牌发布 `20261112T135647Z`，迁移 `010_mcp_refresh.sql` 已应用。线上进程摘要、健康接口和 OAuth 元数据通过，元数据声明支持 `refresh_token`，匿名 MCP 返回 401，无效刷新令牌返回 `invalid_grant`；隔离发布源码的 MCP 测试、SDK 自动续期和浏览器授权／续期／撤销验证通过。未使用线上普通用户获取及刷新令牌，未调用真实模型。
-
-2026-10-18 曾发布管理员 `list_users` MCP 并完成当时的正式 HTTPS 验证。那是历史版本；本次普通用户画布工具的发布细节见 [部署指南](./deployment.md)。
+Go MCP 用例覆盖普通用户授权、工具发现、画布和节点、上传、报价、任务防重、跨用户拒绝与刷新轮换。[浏览器脚本](../frontend/scripts/verify-live-mcp.mjs)需要本机 `frame_space_test` 的 `TEST_DATABASE_URL` 与新构建的 `MCP_TEST_BACKEND_BIN`，使用临时 schema 验证授权、工具发现、画布配置及撤销。该脚本不提交生成或上传素材。模拟供应商和本地 OAuth 检查不能替代线上客户端、付费生成及真实 OSS 验收。

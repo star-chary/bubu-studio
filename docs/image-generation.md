@@ -1,8 +1,6 @@
-# 图片生成：文生图与图生图
+# 方舟图片生成
 
-2026-10-27：本文主要记录原方舟图片链路。新增 APIMart 图片接入、免平台积分边界和当前验收状态见 [APIMart 图片生成](./apimart-image-generation.md)。
-
-更新：2026-10-09。图片节点增加分辨率、比例和 1／2／4 张参数弹层，按所选 Lite / Pro 展示支持的分辨率；参数随节点保存。多张通过独立单图任务生成，结果分别展示在画布节点中，保留水印。沿用 PostgreSQL 后台队列、生成历史与恢复机制，无新表或迁移。已随 `20261009T074301Z` 发布并完成正式 HTTPS 参数、报价与保存恢复验收。此前 Lite 真实图生图 / OSS 转存已验证；本次批量生成使用模拟供应商验证，未新增付费模型调用。
+网页中的方舟 Lite / Pro 支持文生图和图生图。每张图片独立核价、冻结和执行。APIMart 使用[独立的图片参数和批量规则](./apimart-image-generation.md)，双方均通过[测试积分](./test-credits.md)结算。
 
 ## 使用方式
 
@@ -25,10 +23,10 @@
 
 ```text
 前端 referenceIds 按顺序解析为来源节点的 asset.key
- → 点击生成时固定提示词、模型、imageOptions、referenceKeys 和张数快照
- → 为额外图片创建独立节点并保存；每个节点依次提交一个独立任务
- → POST /api/images/generations
- → Gin 校验输入，写 PostgreSQL queued 任务并返回 202 + taskId
+ → 按提示词、模型、imageOptions、referenceKeys 请求 POST /api/credits/quote
+ → 点击生成时核对输入和张数，创建并保存所需输出节点
+ → 每个节点依次提交 POST /api/images/generations
+ → 后端校验输入、归属及报价，事务冻结积分、写入流水和 queued 任务，返回 202
  → 图片执行槽领取并准备素材，写 preparing / running；其他任务持久化排队（同节点仅一个未完成任务）
  → Storage 检查同画布、其他节点、图片路径和重复输入
  → 读取私有 OSS 图片头，检查实际格式、大小和尺寸
@@ -47,13 +45,13 @@
 
 ## 接口与约束
 
-继续使用 `POST /api/images/generations`；数据库模式必填 UUID `taskId` 并返回 202 任务对象，原 `prompt/model/canvasId/nodeId/referenceKeys?` 保持，新增可选 `imageOptions: {resolution,ratio}`。报价接口使用同一参数。省略参考或空数组为文生图，有值为图生图。资源需已登记到当前画布，只接受当前环境内其他图片节点的完整 Key；不接受任意 URL、Base64、任意像素尺寸或模型密钥。生产路由要求数据库、登录和 CSRF；无数据库同步分支仅保留在处理器内部用于兼容测试，不能绕过积分生成。
+`POST /api/images/generations` 要求有效登录和 CSRF 校验。方舟输入含 UUID `taskId`、`prompt`、`canvasId`、`nodeId`、`acceptedPoints`、`priceVersion`，可选 `model`、`referenceKeys`、`promptParts`、`imageOptions: {resolution,ratio}`。省略参考或空数组为文生图。素材需已登记到当前画布，只接受当前环境内其他图片节点的完整 Key。不得提交任意 URL、Base64、自定义像素尺寸或模型密钥。
 
 图生图要求 OSS 已启用、参考素材已保存。本期支持 PNG、JPEG、WebP、GIF、BMP，单张不超过项目上传限制 20 MiB。前后端都检查宽高大于 14 像素、宽高比 1:16～16:1、总像素不超过 3600 万。后端用 Go 图片解码器读取最多 1 MiB 文件头，不分配完整像素缓冲；异常或过大的头部会提示转换为 PNG/JPEG。AVIF 可以上传预览，但不作为本期模型参考。
 
 参数依据[官方图片生成 API](https://docs.volcengine.com/docs/ark/image-generation-api?lang=zh)：参考图使用 `image` 数组；每个任务仍只接受恰好一个结果。Lite 显式 `sequential_image_generation=disabled`，Pro 省略不支持的组图和流式参数。本次多张是多个独立任务，不使用 Lite 的原生关联组图能力。OSS Go SDK V2 使用 `Presign(GetObjectRequest, PresignExpires(10*time.Minute))` 签发地址。
 
-参考准备最多 30 秒，模型最多 180 秒，转存最多 90 秒。数据库模式生成名额覆盖 queued/running/saving，前端每 2 秒查询任务，刷新不会取消后台任务；模型不自动重试。后端在 running 期间重启时标记 interrupted，saving 状态只继续保存结果。旧临时模式仍保留前端 315 秒和代理 330 秒长请求。
+参考准备最多 30 秒，模型调用最多 180 秒，转存最多 90 秒。[生成队列](./generation-queue.md)对模型调用和结果转存分别限流。方舟图片在 `running` 期间重启时标记 `interrupted`，`saving` 状态只继续保存结果。
 
 ## 失败与验证
 
@@ -62,10 +60,6 @@
 - 生成成功但转存失败：返回临时图片与保存失败提示，不重新调用模型。
 - 数据库模式刷新恢复节点 / 参数 / 关系和任务，未上传成功的本地文件显示重新上传提示。已有 Session 登录、CSRF 与画布所有权校验，路径校验是额外约束。
 
-历史验证覆盖模型单图参数、参考顺序、数量上限、无效路径 / 类型 / 自身 / 跨画布 / 重复参考、尺寸、签名有效期、前置失败不调用模型、签名不透传。2026-10-09 本地 Go 全包测试（独立 PostgreSQL 测试库）、vet、前端类型检查与构建通过。99 项浏览器回归先通过 98 项，剩余为旧面板按钮数量断言；更新为参数入口断言后，面板 3 项复测通过。图片参数专项 6 项全部通过，覆盖参数切换保存、Lite／Pro 批量快照、总报价、独立结果恢复、部分提交失败和移动端布局。后端补充模型尺寸与像素边界、HTTP 前置拒绝、分辨率报价、参数持久化及 worker 传参测试。浏览器接口与供应商均为模拟，真实付费生成不在本轮验收内。
+2026-09-23 的 Lite 单图实测覆盖一张参考图、一次生成、OSS 转存及画布展示。2026-10-09 正式 HTTPS 核对参数、真实积分报价和保存恢复，未提交生成或上传请求。批量生成使用模拟供应商测试。见[参数测试](../backend/internal/persistence/image_options_test.go)和[部署记录](./deployment.md)。
 
-真实验收：2026-09-23 23:03（北京时间），Lite、1 张参考、1 次模型请求，约 30.7 秒返回 2848 × 1600、402,260 字节的 JPEG。参考读取、结果转存、结果读取及画布展示均成功。结果保留色条和斜线构图，并变为柔和颜色及水彩纹理。证据为被 Git 忽略的 `frontend/artifacts/image-to-image-lite-live.json` / `.png`，本次保留一份测试参考图和一份生成结果。
-
-2026-10-09 正式 HTTPS 验收：真实 Chrome 和正式后端完成 36 项检查，包括前端／管理端 HTML 与 JS／CSS 摘要一致、Session 与 CSRF、旧节点默认值、六档真实报价、模型切换校正、四张总报价、参数写入 PostgreSQL 与刷新恢复、不支持的分辨率和数量拒绝、手机弹层及 Esc 焦点恢复。临时账号、画布和注册积分流水已按本次 ID 精确清理；清理前可用积分保持 200、冻结为 0，未提交生成或上传请求。验收脚本、报告和桌面／手机截图保留在被 Git 忽略的 `.data/deploy-image-options-20261009T074301Z/`。
-
-复验脚本 `frontend/scripts/verify-live-image-to-image.mjs` 要求显式设置 `RUN_LIVE_GENERATION=1`、`RUN_LIVE_STORAGE=1`，可选 `LIVE_IMAGE_MODEL=lite|pro`；每次只提交一次生成，失败不自动重试。普通回归不调用真实云服务。
+[图生图回归](../frontend/tests/image-to-image.spec.ts)与[生成回归](../frontend/tests/generation.spec.ts)使用模拟接口。真实验收需单独核对供应商任务、费用和 OSS 文件。

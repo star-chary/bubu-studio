@@ -1,104 +1,48 @@
-# BuBu-后台管理
+# BuBu 后台管理
 
-2026-10-08：已完成本地验收，并随 `20261008T055817Z` 发布到正式 HTTPS 站点 `/admin/`。管理端位于根目录 `admin/`，与画布 `frontend/`、Go 服务 `backend/` 并列；独立构建，共用后端、用户、会话和积分账本。
-
-## 功能与请求链路
-
-- 管理员邮箱密码登录、会话恢复、退出。
-- 全部用户分页，邮箱包含搜索／完整用户 ID 搜索；显示注册时间、角色、状态、可用和冻结积分。没有积分账户的旧用户显示为 0。
-- 用户详情抽屉：正整数测试积分发放、原因、二次核对与该用户的全部积分流水。
-- 单次发放 1～10,000 分；原因去除两端空白后为 1～200 个 Unicode 码点。已停用用户不能收到新的发放。
-
-```text
-管理页面 /admin/
-→ Go /api/admin/*：Session 身份检查 + 实时管理员角色检查
-→ 写请求继续检查来源、CSRF、当前会话用户
-→ 发放事务：重新检查管理员 → 锁定目标积分账户 → 核对请求编号
-→ 原子增加可用积分 + 写入管理员、原因和发放流水
-→ 提交 → 返回余额及流水 → 管理端刷新；画布下次读取余额即可看到新积分
-```
-
-发放增加可用积分，冻结余额由已有生成任务流程维护。本版提供发放和只读账本；账号禁用、角色管理、密码重置、人工解冻、支付充值没有管理页面或操作接口。
+[管理前端](../admin/README.md)在 `/admin/` 提供用户管理、提示词管理、打赏审核和收款码配置。管理端与画布共用 Go 服务、PostgreSQL 和网页 Session。正式站点的写操作直接影响线上账号，须核实目标环境和用户 ID。
 
 ## 身份与权限
 
-继续使用服务端 Session + HttpOnly Cookie，不使用 JWT。密码验证沿用 Argon2id；浏览器持有随机 Session 凭证，PostgreSQL `user_sessions` 只保存其 SHA-256 哈希。正式 HTTPS 使用 Secure Cookie；来源与 CSRF 机制沿用画布端。`X-Session-User` 只用于检测标签页账号切换，不能指定或冒充身份。
+`POST /api/admin/auth/login` 只接受已存在、状态为 `active` 的管理员。请求须来自允许的来源并携带 `X-Requested-With: frame-space`。此入口不会注册新用户或升级角色。`GET /api/admin/me` 返回当前 Session、发放限制和 `mcpEnabled`。退出复用 `POST /api/auth/logout`。
 
-`users.role` 有 `user`、`admin` 两种值，迁移和普通注册都默认 `user`。每次会话解析都从数据库读取当前角色和账号状态。`/api/admin/auth/login` 只接受已存在且 active 的管理员：未知邮箱不会注册，普通账号不会升级。管理员登录和普通登录共用限流及会话创建机制。
+[管理路由](../backend/internal/server/admin.go)检查当前 Session 的 `users.role`，写操作还须通过来源和 CSRF 校验。管理员仍受个人画布和素材所有权限制。未登录返回 401，普通用户访问管理接口返回 403。AI 应用授权页管理当前账号的 [MCP 授权](mcp.md)，不提供管理员用户查询工具。
 
-管理员仍受原有画布所有权约束；管理权限仅开放本版用户与积分管理接口，没有绕过私有画布／素材权限。
-
-同一正式站点下，画布和管理端共用登录会话：换账号登录会替换浏览器 Cookie，退出会撤销当前会话；同源标签页使用 BroadcastChannel 通知失效。本机 5173 与 5176 属于不同来源，Cookie 仍按主机共享，但 BroadcastChannel 不跨端口；下一次 API 的 Session／CSRF／`X-Session-User` 检查阻止旧页面继续使用已变化的身份。凭证不写入 localStorage。
-
-## 数据模型与一致性
-
-迁移 `007_admin.sql` 不新增业务表：
-
-| 位置 | 变化与职责 |
-| --- | --- |
-| `users.role` | 普通用户／管理员角色约束；新增注册时间、ID 排序索引 |
-| `credit_accounts` | 继续维护每个用户的可用与冻结余额 |
-| `credit_ledger.source` | `signup` 注册赠分、`manual` 管理员发放、`legacy` 原手动工具／历史发放、`system` 生成冻结／结算／退回 |
-| `credit_ledger.actor_user_id` | 发放操作者的用户外键；历史记录不补造操作者 |
-| `credit_ledger.reason` | 发放备注；数据库约束要求 manual 流水具有操作者和有效原因 |
-
-迁移按已知注册幂等键识别已有注册赠分，其他旧 grant 标为 legacy；不改动任何积分数量。管理员信息和备注仅在管理接口返回，普通用户的流水接口保持原有字段。
-
-发放与生成冻结在同一积分账户行上串行写入，因此并发时不会覆盖彼此的余额。余额增加、流水和审计字段在同一 PostgreSQL 事务提交；插入流水失败会回滚余额。事务内重新读取管理员角色并持有用户行共享锁，保证发放提交期间角色与状态稳定。
-
-每次确认发放生成一个 UUID，流水唯一键为 `admin-grant:<requestId>`。同一个编号、目标、管理员、数量和原因重试，返回原流水和当前余额；改变输入复用编号返回 409。相同目标的重试先锁账户、再核对流水，避免并发重复入账。不同编号代表独立业务操作，可以向同一用户多次发放。
-
-管理端在发送前把待确认操作保存在本标签页的 sessionStorage，以管理员 ID 隔离。网络断开、服务异常或登录失效时保留编号；刷新或重新登录同一管理员后可核对／重试。在结果确定前阻止开启下一笔发放。收到明确成功响应后清除。这里保存的是操作数据，不是会话凭证；关闭标签页或清除站点存储会丢失待确认信息，此时先核对积分记录再决定是否发新的一笔。
-
-## 接口契约
-
-历史版本的 MCP 为管理员用户查询，管理台显示“AI 应用授权”入口。2026-11-12 已发布的 MCP 改为普通用户画布读取、节点编辑和生成授权，移除用户查询 MCP；管理台自身用户查询接口不变。网页 Session 和 MCP Bearer 凭证独立，详见 [画布 MCP](./mcp.md)。
-
-除登录外，以下管理接口均需有效 Session 和 admin 角色。读取响应禁止缓存。
-
-| 接口 | 输入／结果 |
-| --- | --- |
-| `POST /api/admin/auth/login` | `{email,password}`；返回 `{user:{id,email,role},csrfToken,expiresAt}` 并设置 HttpOnly Cookie；需允许的 Origin 和 `X-Requested-With: frame-space` |
-| `GET /api/admin/me` | `{session,maxGrantPoints,maxReasonLength}` |
-| `GET /api/admin/users?q=&limit=20&offset=0` | `{users,total,limit,offset}`；每位用户含 `id,email,role,status,createdAt,available,reserved` |
-| `GET /api/admin/users/:id/ledger?limit=20&offset=0` | `{user,entries,hasMore}`；流水包含余额变化、变化后余额、来源、操作者、原因和任务 ID |
-| `POST /api/admin/users/:id/credits` | `{points,reason,requestId}`；返回 `{account,entry,replayed}`，首次和重试均为 200 |
-| `POST /api/auth/logout` | 复用会话退出接口，成功 204；需来源与 CSRF 校验 |
-
-分页 `limit` 为 1～100，`offset` 为 0～100000；搜索最长 254 字符。用户按注册时间／ID 倒序，流水按 ID 倒序。未登录 401，非管理员 403，参数错误 400，不存在的有效用户 ID 为 404，请求编号冲突或目标停用 409。请求体中的管理员身份、余额或角色不参与授权。
+同一主机的不同端口可共享 Cookie，但 `BroadcastChannel` 通知只在同源页面生效。切换账号后，下一次 API 调用会根据 Session、CSRF 和 `X-Session-User` 检查旧页面的身份。详见[登录与鉴权](authentication.md)。
 
 ## 首个管理员初始化
 
-先备份目标数据库并应用迁移。核对账号对应的 UUID 后，在后端目录使用服务器工具：
+确认数据库已备份、迁移 `007_admin.sql` 已应用后，在 `backend/` 核对 `DATABASE_URL` 所指环境并将下方占位值换成已有用户的 UUID。
 
 ```powershell
-go run ./cmd/set-admin --user-id <已核对的用户UUID>
-go run ./cmd/set-admin --user-id <已核对的用户UUID> --apply
+go run ./cmd/set-admin --user-id "已核对的用户UUID"
 ```
 
-第一次是只读预览，不运行迁移、不改变权限；第二次显式授权，事务内撤销该账号的已有会话，要求重新登录。已是管理员的账号重复执行不会重复撤销会话。该工具只读取后端 `DATABASE_URL`，没有公开的角色修改 HTTP 接口，不按未经验证的邮箱自动提升权限。
+[set-admin](../backend/cmd/set-admin/main.go) 默认只读预览。确认显示的账号、角色及状态后，在同一命令末尾添加 `--apply` 才会授权。首次授权在事务内撤销旧会话，之后用原密码重新登录。已是管理员时重复执行不会再次撤销会话。不能根据未验证的邮箱直接提权。
 
-## 运行、部署和验收
+## 用户与积分
 
-管理端本机端口 5176，画布 5173，共用 Go 8080。显式 `APP_ORIGINS` 需要包含实际前端来源。管理端构建基址为 `/admin/`；正式发布已把 `admin/dist/` 内容放入发布版本的 `admin/`，并通过 Nginx 同源提供管理页面和 API，与包含迁移 007 的新版后端一起启用。
+| 接口 | 契约 |
+| --- | --- |
+| `GET /api/admin/users?q=&limit=20&offset=0` | 邮箱包含搜索或完整用户 ID 搜索，返回 `users,total,limit,offset`，含可用和冻结积分 |
+| `GET /api/admin/users/:id/ledger?limit=20&offset=0` | 按流水 ID 倒序返回 `user,entries,hasMore`，含来源、操作者、原因及关联任务 |
+| `POST /api/admin/users/:id/credits` | 输入 `points,reason,requestId`，首次和同参数重试都返回 200 及 `account,entry,replayed` |
 
-正式站点读取、修改的是线上 Go 服务连接的 PostgreSQL，不需要从本机同步用户或余额。管理员使用原有线上账号密码登录；初始化会使该账号旧会话失效。相同邮箱的本地账号与线上账号可能有不同用户 ID，必须分别核对和授权。
+用户和流水每页 1～100 条，偏移量 0～100000，搜索最长 254 个字符。单次可向启用账号发放 1～10000 整数积分，原因去除两端空白后须为 1～200 个字符。
 
-已完成验证：
+[发放事务](../backend/internal/persistence/admin.go)复核管理员 → 锁定目标积分账户 → 核对唯一键 `admin-grant:<requestId>` → 增加可用余额并写入 `credit_ledger`。与生成冻结共用账户行锁。操作者、原因、发放流水和余额一起提交或回滚。相同请求编号和参数重试返回原流水及当前余额，换参数复用编号会冲突。
 
-- 设置本机 `frame_space_test` 后的 Go 全包测试、`go vet ./...`、后端和初始化工具构建。
-- 管理端与画布端类型检查、生产构建；管理端 6/6 项浏览器回归、画布登录／积分 18/18 项回归。
-- 真实 Chrome → 两个 Vite 项目 → Gin → 独立 PostgreSQL schema：管理员初始化预览／执行、旧会话撤销、未知账号不注册、普通用户拒绝、实际分页／搜索、发放和审计、刷新重试防重、画布余额变化、CSRF 与退出撤销。
-- 数据库并发：12 次相同请求与生成冻结同时发生，只发一次；8 次不同编号都正确累加；审计插入失败时余额回滚。
-- 桌面与 390px 手机布局、对话框和键盘退出。验收脚本会清理测试 schema，禁用 Ark 和 OSS，未调用真实模型或改变供应商余额。
+管理端把未确认的操作按管理员 ID 存入当前标签页的 `sessionStorage`。网络中断、刷新或重新登录后使用原编号核查和重试。关闭标签页或清除站点数据会丢失本地记录，此时先核对流水再决定是否发起新操作。
 
-本地证据在被忽略的 `admin/artifacts/admin-live.json` 及页面截图。
+## 打赏审核与收款码
 
-正式发布另行完成：
+1. 管理员通过 `/api/admin/donation-payment-codes` 配置微信或支付宝收款码，支持更换图片、启用和停用。[迁移 012](../backend/internal/persistence/migrations/012_donation_payment_codes.sql)按渠道和金额档位设唯一约束，每个渠道最多一个自定义金额码。
+2. 登录用户从首页打赏入口调用 `POST /api/donations/draft`，取得可用收款码和个人草稿。每个用户最多一张草稿，付款后向 `POST /api/donations/:id/submit` 提交渠道、金额、凭证与版本。`draft` 或 `needs_info` 可转为 `pending`。
+3. 管理员从 `GET /api/admin/donations` 查询申请，核对凭证和实际收款后，通过 `POST /api/admin/donations/:id/review` 发放积分（`credited`）、要求补充（`needs_info`）或驳回（`rejected`）。后两种须提供原因。系统没有支付回调自动到账流程。
+4. [审核事务](../backend/internal/persistence/donations.go)锁定申请并核对版本。确认入账时记录实收金额、交易号、发放分数与流水 ID，在同一事务内用 `donation-grant:<申请ID>` 发放积分。[迁移 011](../backend/internal/persistence/migrations/011_donations.sql)限制同一渠道和交易号只能入账一次。
 
-- 核对活动生成任务为 0，检查 PostgreSQL 备份，应用迁移 007，并为已核对的现有账号授权；既有用户余额未修改。
-- 真实 Chrome → HTTPS / Nginx → 线上 Gin → 线上 PostgreSQL：管理员登录、用户搜索、发放 1 分、相同编号重试只入账一次、修改参数复用编号返回 409、操作者／原因审计，以及画布读取相同余额。
-- 未登录 401、普通用户 403、未知管理员不注册、提权撤销旧会话、Secure / HttpOnly / SameSite Cookie、缺少 CSRF 拒绝、刷新恢复与退出撤销均通过；桌面和 390px 页面已截图核对。
-- 验收仅使用临时账号，结束后按准确 ID／邮箱清理该账号、会话和积分记录；没有创建画布、调用模型或操作 OSS。
+凭证和收款码以二进制保存在 PostgreSQL，支持 PNG/JPEG，单图上限 5 MiB。用户只能查看自己的凭证，管理员通过受保护的审核接口查阅。数据库备份也含这些图片。当前 [Nginx 模板](../deploy/nginx/studio.example.conf)的通用请求体上限为 2 MiB，部署时需单独核对打赏上传路径及 multipart 表单开销，否则可能提前返回 413。
 
-正式验收记录与截图位于被忽略的 `.data/deploy-admin-20261008T055817Z/`。这次发布未验证付费生成、供应商账单或长期运行，部署和回退机制见 [部署指南](./deployment.md)。
+## 相关边界
+
+公开[提示词库](prompt-library.md)的管理写入走 `/api/admin/prompts`，图片保存在 OSS。登录和手动积分发放的历史验收不涵盖打赏审核、真实收款、提示词库 OSS 或当前线上配置。上线与回退见[部署指南](deployment.md)。

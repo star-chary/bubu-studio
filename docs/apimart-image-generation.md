@@ -1,18 +1,15 @@
 # APIMart 图片生成
 
-2026-11-11 Seedream 5.5 `seedream-5-5` 普通图片生成已随 `20261111T101845Z` 发布；模型参数见 [APIMart 文档](https://docs.apimart.ai/cn/api-reference/images/seedream-5-5/generation)。
-
-2026-11-10 Nano Banana 2.1 已随 `20261109T192342Z` 发布；[APIMart 官方文档](https://docs.apimart.ai/cn/api-reference/images/gemini-nano-banana-2.1/generation)描述了该型号的异步多图接口。未调用真实付费生成或真实 OSS 转存。
-
-2026-11-10 `muse-image-ext` 已随 `20261109T182052Z` 发布，尚未验证真实付费出图。APIMart 图片新任务需要固定积分报价；2026-10-28 的 6 个模型已随 `20261028T062150Z` 发布。计费与隐藏范围见 [APIMart 固定积分](./apimart-fixed-credits.md)。上游接口与参数以 [APIMart 图片生成](https://docs.apimart.ai/en/api-reference/images/seedream-5-lite/generation)、[Muse Image 模型说明](https://apimart.ai/zh/model/muse-image)、[任务查询](https://docs.apimart.ai/en/api-reference/tasks/status) 及各型号文档为依据。
+新任务的模型、参考图费用和积分版本见[固定积分报价](./apimart-fixed-credits.md)。[图片模型定义](../backend/internal/apimart/image_models.json)包含前后端共用的参考上限和参数约束。方舟图片走[另一套参数规则](./image-generation.md)。
 
 ## 使用和数据流
 
-在图片节点选择 APIMart 型号、输入提示词和基础参数；需要图生图时，先上传并保存参考图片。点击生成后：
+在图片节点选择 APIMart 型号、输入提示词和基础参数。需要图生图时先保存参考图片。输入有效后前端显示报价，用户确认后才提交。
 
 ```text
-画布保存模型和参考 → 前端固定本次参数及输出节点
+画布保存模型和参考 → 前端计算本次输入
 → POST /api/credits/quote → 页面显示本次总积分
+→ 点击生成 → 核对报价对应的输入，创建并保存所需输出节点
 → POST /api/images/generations（Session、CSRF、画布归属、报价复核）
 → 事务冻结积分，generation_tasks 保存供应商、价格、参数和素材绑定
 → 图片执行槽核验并签发参考图片地址 → APIMart 异步提交一次
@@ -20,11 +17,9 @@
 → assets 和任务结果入库 → 前端回填图片，刷新后恢复
 ```
 
-继续使用 `canvases.snapshot`、`generation_tasks`、`assets` 和积分账户／流水，不新增表或迁移。新的 APIMart 图片任务按固定报价冻结和结算平台积分；2026-10-28 之前的 `legacy` 任务不追补扣分。中转站实际调用仍可能扣除中转站余额。历史方舟图片及其积分规则保留。
+## 型号差异
 
-其他图片模型选择多张时，平台为每张创建独立节点并提交独立任务，供应商每次请求的 `n` 为 1。批量提交发生错误时停止提交后续任务，已接收的任务继续执行；用户需查看任务状态，避免重复生成。Nano Banana 2.1 的 2 / 4 张使用下述单次多图请求。Midjourney 已从新任务菜单隐藏；历史任务使用的四宫格结果展示逻辑保留。
-
-线上开放 9 个 APIMart 图片模型；模型及参考图数量上限由前后端共享的 `backend/internal/apimart/image_models.json` 约束，价格与开放范围来自 `billing_models.json`。Z Image Turbo 暂只开放文生图。Seedream 5.0 Lite 的自动比例需要参考图。素材还需满足项目存储限制及各模型的实际格式、尺寸要求；更严格的供应商限制可能导致任务失败。
+Seedream 5.0 Lite 的自动比例需要参考图。选择多张时，平台为每张创建独立节点并提交独立任务，供应商每次请求的 `n` 为 1。提交出错后停止后续提交，已受理任务继续执行。Z Image Turbo 只开放文生图。历史 Midjourney 四宫格结果仍可展示。
 
 Seedream 5.5 只接入普通生成，每次 1 张，支持非空提示词、最多 10 张参考图、1K / 1.5K / 2K 与常用比例；不传图层拆分或高级编辑参数。选自动比例时，后端将所选清晰度作为 `size` 档位发送并省略 `resolution`，以避免供应商的 `size: auto` 默认使用 2K。参考图沿用项目素材格式与单张大小上限；平台会将每张参考图费用计入固定报价，供应商最终按实际输出像素和输入图数量结算。
 
@@ -38,13 +33,8 @@ Muse Image 使用非空提示词，可选最多 9 张参考图，原始文件合
 
 提交超时、5xx 或没有可靠任务 ID 时记录 `SUBMISSION_UNKNOWN`，不自动重发；服务重启发生在提交过程中时也保留为待核查。已经拿到供应商 ID 的任务重启后继续查询同一个任务，不重新生成。查询暂时失败会退避重试；输出成功后独立进入素材转存槽。沿用现有图片策略：转存失败时保留临时图片并提示下载，重新点击生成会产生新任务，而不是重试保存。
 
-## 本地验证
+## 验证边界
 
-- 2026-11-11 Seedream 5.5 发布：本地及隔离发布源码的后端 Go 全包测试（隔离 PostgreSQL）、`go vet`、前端构建通过；本地 36 项图片、引用与模型回归、线上实际页面的 17 项模拟操作及 4 项本地模型契约检查通过，线上业务接口使用模拟数据。覆盖标准生成请求、参考图计价、自动比例、积分冻结与结算及任务幂等；只读模型和价格接口确认型号与价格，未调用真实付费出图或 OSS 转存。
-- 2026-11-10 Nano 发布：本地与隔离发布源码的 Go 全包测试（隔离 PostgreSQL）、`go vet`、前端构建通过；本地 42 项图片、画布和模型回归及正式页面的 19 项模型专项通过，其中正式页面的业务 API 均使用模拟数据。数据库测试覆盖单张与批量报价、单次供应商提交、积分原子冻结和结算、部分出图、保存失败、提交结果不明、重启恢复和参考图大小限制。APIMart 只读模型列表返回 200，包含官方版及 Ext。没有调用真实付费生成或真实 OSS 转存。
-- 2026-11-10：隔离 PostgreSQL 的 Go 全包测试、`go vet`、前端构建和 16 项模型回归通过，其中 12 项使用浏览器模拟；覆盖 Muse 参数、报价、参考图大小边界、任务积分冻结、模拟供应商提交与查询，以及线路切换后不重发。没有调用真实 APIMart 或 OSS。
-- 2026-11-10 发布后：正式页面的实际前端通过同一组 16 项模型回归，其中 12 项操作线上页面、4 项检查本地模型契约；业务 API 使用模拟数据，其他业务请求默认阻断。线上健康、匿名鉴权、提示词接口及发布文件摘要检查通过；APIMart 只读模型列表返回 200 且包含 `muse-image-ext`。未提交真实付费生成或验证真实 OSS 转存。
-- 供应商 HTTP 模拟：按型号校验参数和参考图数量，覆盖标准图片与 Midjourney 的提交、查询结果及不确定提交不重发。
-- 2026-10-27 历史阶段：独立 `frame_space_test` PostgreSQL 验证所有权、幂等、当时的平台积分隔离和重启后继续查询同一任务；浏览器模拟验证默认型号、文生图、图生图、多任务回填及刷新恢复。
-- 2026-10-28 的固定报价、冻结和结算验证见 [APIMart 固定积分](./apimart-fixed-credits.md)。真实中转站及真实 OSS 转存尚未在本次验收。
-- 已准备 `frontend/scripts/verify-live-apimart-image.mjs`，仅在明确授权两次真实调用后运行：依次提交 1 次文生图、1 次使用项目合成素材的图生图；单次 2K / 1:1 / 1 张，遇到失败或提交状态不明立即停止。脚本在请求发出前记录任务 ID，已有记录只续查，不另建替代任务；测试会创建单独的本地账号、画布和 OSS 素材。会话文件写入 Git 忽略的验收目录。
+- [供应商请求测试](../backend/internal/apimart/images_test.go)、[单次提交保护测试](../backend/internal/apimart/submission_safety_test.go)和[批量任务测试](../backend/internal/persistence/image_batch_test.go)分别检查请求格式、响应丢失不重发与批量结算。
+- 2026-11-10 至 11 日的 Muse、Nano 和 Seedream 5.5 发布验证使用模拟生成接口。只读模型检查、模拟浏览器操作和隔离库测试无法验证实际付费出图、供应商账单或 OSS 转存。
+- [网页模拟回归](../frontend/tests/apimart-image.spec.ts)覆盖报价、参考图、单张和批量提交以及刷新恢复。真实验收须先确认授权范围。提交结果不明时只核查原任务，不得补交。

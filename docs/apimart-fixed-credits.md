@@ -1,44 +1,26 @@
 # APIMart 固定积分报价
 
-2026-12-17 `apimart-2026-12-17-v10` 将 [Muse Video 2.0 Ext](./apimart-muse-video.md) 更新为按秒计费。旧 ID 兼容新参数和新报价，历史已受理任务保留原价。
+[价格表](../backend/internal/apimart/billing_models.json)的 `version` 决定当前报价版本。网页菜单、MCP 可选型号和后端报价都会检查 APIMart 型号能否计价。下架的型号保留定义以兼容历史草稿和任务，新任务需重新选择可用型号。旧报价不能用于新版本，新价格不追改已受理任务。
 
-2026-12-17 价格版本更新为 `apimart-2026-12-17-v9`，保留型号的单价不变。下架 Kling 2.6 和 3.x 系列、Vidu、SkyReels、HappyHorse、Veo、PixVerse、Grok 的视频型号，以及 Qwen 和 FLUX 的图片型号。FLUX 3 Video 和提示词优化使用的 Qwen 文本模型继续使用。
-
-画布菜单、MCP 可选型号以及新任务报价均按 `billing_models.json` 过滤。保留原型号定义以兼容历史草稿和已有任务。下架前取得的报价不能用于新建任务，旧画布需要重新选择可用型号才能再次生成。以下注明日期的历史发布记录只描述当时状态。
-
-2026-12-17 新增 Kling V4.5 Preview，价格版本为 `apimart-2026-12-17-v8`。按 [APIMart 模型价格页](https://apimart.ai/model/kling-v4-5-preview) 的黄金价数据，480p 每秒 0.0529416 美元，1080p 每秒 0.1985296 美元。文生和首帧图生同价，固定有声。按整段时长计算后统一取整。报价上限读取模型的时长配置，允许该型号生成 3–45 秒视频。旧任务保留原报价，真实供应商账单尚未核对。
-
-2026-11-11 Seedream 5.5 `seedream-5-5` 已随 `20261111T101845Z` 发布，价格版本为 `apimart-2026-11-11-v7`。APIMart 只读价格接口的黄金价快照为 1K / 1.5K 每张 0.013 美元、2K 每张 0.02275 美元，参考图从第一张起每张增加 0.0052 美元；平台按既有公式换算并冻结固定积分。供应商最终按实际输出像素及参考图数量结算，真实账单尚未核对。
-
-2026-11-10 Muse Video `muse-video-ext` 已随 `20261110T055953Z` 发布，价格版本为 `apimart-2026-11-10-v6`。按 [APIMart 公开黄金价](https://apimart.ai/zh/model/muse-video)每次 0.024 美元换算，每段固定 6 测试积分；按次计价，不按 10 秒重复相乘。真实账户账单尚未核对。
-
-2026-11-10 Nano Banana 2.1 已随 `20261109T192342Z` 发布，价格版本为 `apimart-2026-11-10-v5`。单张 Ext 各清晰度均为 4 测试积分；官方多图按 1K / 2K / 4K 每张 6 / 8 / 16 积分计算一次批量总报价。官方版根据 [APIMart 价格](https://apimart.ai/zh/pricing)及 [Google 输出图片 Token 数](https://ai.google.dev/gemini-api/docs/pricing)估算，**只包含输出图片的估算成本**；供应商还可能收取输入和思考 Token 费用，实际账单与固定积分可能不同，真实账单尚未核对。
-
-2026-11-10 Muse Image 已随 `20261109T182052Z` 发布，当时价格版本为 `apimart-2026-11-10-v4`。[APIMart 模型页](https://apimart.ai/zh/model/muse-image)当前公开黄金价为每张 0.048 Credits（约 0.0048 美元），按既有换算为 2 测试积分；参考图不额外计入本次公开价格快照。真实账户价格及账单尚未核对。
-
-2026-11-07 发布 `20261107T154138Z`：Seedance 2.5 增加 720p / 1080p 普通生成和视频输入报价，价格版本更新为 `apimart-2026-11-07-v3`；详见 [参考视频接入](./apimart-video-reference.md)。下方已标明日期的发布记录是历史状态。
-
-2026-10-30 发布 `20261030T130851Z`：Seedance 2.0 / 2.0 Fast 和 2.5 支持视频参考；新增 Kling 2.6 / 3.0 Motion Control。Seedance 2.5 新任务仅开放 480p，价格版本为 `apimart-2026-10-29-v2`。具体规则见 [参考视频接入](./apimart-video-reference.md)，以下记录保留 2026-10-28 当时状态。
-
-2026-10-28：图片和视频的 APIMart 新任务接入平台积分，已随 `20261028T062150Z` 发布。当时价格版本为 `apimart-2026-10-28-v1`，报价以发布时的价格表快照为准；该发布未用真实付费请求核对上游账单。
+[Muse Video 2.0 Ext](./apimart-muse-video.md) 按秒计价。旧 ID `muse-video-ext` 映射到新型号，新建任务使用新报价。
 
 ## 价格与显示范围
 
-价格表 [`billing_models.json`](../backend/internal/apimart/billing_models.json) 同时用于后端核价和前端菜单。它记录 APIMart 公开价格中的**黄金会员美元价格**，整数单位为千万分之一美元；图片单价按张，视频单价按秒；参考图存在额外费用时另计。原有价格依据 [APIMart 价格中心](https://apimart.ai/zh/pricing) 与各模型价格页面在 2026-10-28 的公开信息，视频输入和动作控制价格使用 2026-10-29 快照，Seedance 2.5 的 720p / 1080p 使用 2026-11-07 预估价格。站点账户实际会员等级、价格变化和汇率尚未通过真实账单核对。
+[计价逻辑](../backend/internal/apimart/billing.go)使用 APIMart 公开黄金会员价格的静态快照，整数单位为千万分之一美元。图片按张、视频按秒，部分模型另计参考图费用。供应商价格、账号会员等级和汇率都可能变化。
 
-按现有积分尺度，使用固定换算假设 `1 美元 = 7.2 元`，延续方舟积分公式：
+按固定汇率假设 `1 美元 = 7.2 元` 计算单张图片或单段视频的积分。
 
 ```text
-单任务平台积分 = 2 × 向上取整(12 × APIMart 成本美元 × 7.2)
+平台积分 = 2 × 向上取整(12 × APIMart 成本美元 × 7.2)
 ```
 
-这相当于在假定 20 积分对应 1 元成本的尺度上乘 1.2 并向上取偶数。积分当前只是测试单位，尚未定义售价或充值，所以不能据此声称已经实现固定利润。换算使用整数计算，避免浮点金额边界误差。价格表不会自动联网更新：供应商价格或支持的计费条件改变时，先核对后更新价格表并更换版本；已有任务始终保留原积分与版本。
+换算使用整数计算，避免浮点边界误差。Nano 批量按单张换算后的积分乘张数。价格表不会自动联网更新，调整价格或计费条件时需核对来源并更换版本。
 
 当前开放 6 个 APIMart 图片选项，分别为 Seedream 5.5、Muse Image、Seedream 5.0 Lite、Seedream 5.0 Pro、Nano Banana 2.1 和 Z Image Turbo。Muse Image 按张计价。Seedream 5.5 从第一张参考图起计价，Seedream Pro 从第二张参考图起计价。其他开放图片模型按所选清晰度的单张价格核算。除 Nano 的 2 / 4 张外，多张生成按独立单图任务提交，页面显示单张积分乘张数的总额；中途余额或报价变化时，可能只提交成功一部分，并停止后续提交。Nano 批量一次冻结总额并提交一次供应商任务。
 
 当前开放 11 个视频模型，包括 Muse Video 2.0 Ext、Seedance 2.5 / 2.0 / 2.0 Fast、Kling V4.5 Preview / 4.0、Wan 3.0 / Prime、MiniMax H3 / H3 Max 和 FLUX 3 Video。视频按已开放的清晰度和指定时长报价。MiniMax 的参考图片按价格表计入。Seedance 视频参考按[参考视频接入](./apimart-video-reference.md)计价。Wan 不开放自动时长。APIMart 参考音频仍未开放。
 
-报价例子（黄金价快照和上述换算假设）：
+以下示例对应 `apimart-2026-12-17-v10`，可与[报价测试](../backend/internal/apimart/billing_test.go)核对。
 
 | 选择 | 平台积分 |
 | --- | ---: |
@@ -56,9 +38,11 @@
 | Kling V4.5 Preview，480p / 1080p，5 秒 | 46 / 172 |
 | Kling V4.5 Preview，480p / 1080p，45 秒 | 412 / 1544 |
 
-分辨率不一定导致价格变化：例如 Seedream 5.0 Lite 的 2K、3K、4K 在本次价格快照中同价。对于独立单图任务，参考素材费用按各任务分别计入。
+## 价格依据和偏差
 
-仍不开放的图片模型为 GPT Image 2.5 Flare / Sunburst、Nano Banana Pro、FLUX 2 Flex / Max 和 Midjourney 四个菜单版本。前几类存在按实际 Token、线路或清晰度价格不清的问题；FLUX 2 单张参考图按像素档计费，但公开资料未明确足够精确的档位边界；Midjourney 的版本／高清计价待进一步确认。视频 Gemini Omni 1.1 Flash 当前接入没有明确时长，仍然隐藏；尚未实现的其他专用工作流也隐藏。Seedance 2.5 固定积分采用[每秒价格预估](https://apimart.ai/zh/model/doubao-seedance-2-5)，上游实际按 Token 结算，存在成本差额；2026-10-30 发布版只开放 480p，2026-11-07 已增加 720p / 1080p，历史任务的执行参数保持兼容。
+- 基础单价参考 [APIMart 价格中心](https://apimart.ai/zh/pricing)和各模型价格页。示例包括 [Muse Image](https://apimart.ai/zh/model/muse-image)、[Muse Video](https://apimart.ai/model/muse-video) 和 [Kling V4.5 Preview](https://apimart.ai/model/kling-v4-5-preview)。
+- Nano Banana 2.1 官方多图按[图片输出 Token](https://ai.google.dev/gemini-api/docs/pricing)估算，实际还可能产生输入和思考 Token 费用。Seedream 5.5 按清晰度和参考图数预估，供应商按实际输出像素及参考图数量收费。
+- [Seedance 2.5](https://apimart.ai/zh/model/doubao-seedance-2-5) 按每秒估价计算固定积分，上游实际按 Token 结算。以上估算尚未通过真实账单逐项核对。
 
 ## 业务与数据流
 
@@ -72,12 +56,4 @@
 → 成功持久交付时结算冻结的相同积分；明确失败时退回
 ```
 
-提交结果不明确、查询窗口失效或结果无法持久保存时，积分保留冻结并标记 `review`，以便核查，不自动追加生成或多退少补。用户端固定积分不会按供应商最终账单重新计算；实际账单有波动、供应商改变价格、黄金价与账户价格不同时，平台有成本差额风险。旧 `legacy` 任务不追补积分；排队或恢复的旧任务继续使用原供应商执行契约。
-
-数据模型复用现有 `credit_accounts`、`credit_ledger`、`generation_tasks` 和 `assets`，没有新增表或数据库迁移。事务将账户余额、任务和流水绑定，唯一任务 ID 与流水幂等键防止重复扣费。价格表独立于供应商能力契约，避免隐藏模型时破坏历史任务恢复。图片和视频生成接口均不提供不经积分核价的新 APIMart 任务入口。
-
-## 2026-10-28 发布验证边界
-
-使用模拟供应商和独立 `frame_space_test` 数据库验证报价、冻结、成功结算、明确失败退回、不确定结果保留冻结、任务幂等及供应商／节点不匹配拒绝；后端 Go 全包测试、`go vet ./...` 和构建通过。浏览器测试使用模拟接口验证报价显示、批量张数、余额不足与模型隐藏，完整回归 163/163 通过，前端构建通过。未发起真实 APIMart 生成或真实 OSS 转存，不能据此确认账户价格、真实供应商账单或每个型号的线上可用性。
-
-发布后的正式 HTTPS 页面和静态资源与构建摘要一致，实际前端产物的 25 项图片／视频浏览器回归通过；业务 API 使用模拟数据，没有创建线上验收业务数据。后端健康检查、未登录接口拒绝、管理页面与 MCP 匿名拒绝检查通过，服务进程已加载供应商配置；这些检查不证明真实供应商调用、扣费或 OSS 转存成功。
+提交结果不明确、查询超窗或结果无法持久保存时，冻结积分标记为 `review`，不得自动重新生成。平台积分不会按供应商最终账单重新计算。账户、流水、任务幂等和结算条件见[测试积分](./test-credits.md)，提交和恢复见[生成队列](./generation-queue.md)。
